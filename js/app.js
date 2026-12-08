@@ -12,13 +12,13 @@ const PAGE_ROLES = {
   auth: 'Any', product: 'Any',
   account: ['Buyer', 'Seller', 'Admin'],
   browse: ['Guest', 'Buyer'],
-  wishlist: ['Buyer'], cart: ['Buyer'], orders: ['Buyer'], addresses: ['Buyer'],
+  wishlist: ['Buyer'], cart: ['Buyer'], orders: ['Buyer'], offers: ['Buyer'],
   order: ['Buyer', 'Seller', 'Admin'],
   'seller-listings': ['Seller'], 'seller-listing-edit': ['Seller'], 'seller-offers': ['Seller'], 'seller-orders': ['Seller'],
   admin: ['Admin'], 'admin-users': ['Admin'], 'admin-listings': ['Admin'], 'admin-categories': ['Admin'], 'admin-orders': ['Admin'], 'admin-bugs': ['Admin']
 };
 const NAV = {
-  Buyer: [['browse.html', 'Browse', 'browse'], ['wishlist.html', 'Wishlist', 'wishlist'], ['cart.html', 'Cart', 'cart'], ['orders.html', 'Orders', 'orders'], ['addresses.html', 'Addresses', 'addresses']],
+  Buyer: [['browse.html', 'Browse', 'browse'], ['wishlist.html', 'Wishlist', 'wishlist'], ['cart.html', 'Cart', 'cart'], ['orders.html', 'Orders', 'orders'], ['offers.html', 'Offers', 'offers']],
   Guest: [['browse.html', 'Browse', 'browse']],
   Seller: [['seller-listings.html', 'Listings', 'seller-listings'], ['seller-offers.html', 'Offers', 'seller-offers'], ['seller-orders.html', 'Orders', 'seller-orders']],
   Admin: [['admin.html', 'Overview', 'admin'], ['admin-users.html', 'Users', 'admin-users'], ['admin-listings.html', 'Listings', 'admin-listings'], ['admin-categories.html', 'Categories', 'admin-categories'], ['admin-orders.html', 'Orders', 'admin-orders'], ['admin-bugs.html', 'Bugs', 'admin-bugs']]
@@ -364,6 +364,7 @@ function renderHeader(ctx) {
   let badgeFor = function (key) {
     let n = 0;
     if (key === 'cart') n = Store.cartCount(user.id);
+    if (key === 'offers') n = Store.counteredCount(user.id);
     if (key === 'seller-offers') n = Store.pendingOffersFor(user.id);
     if (key === 'admin-bugs') n = Store.openBugCount();
     return n ? '<span class="hk-count" id="badge-' + key + '">' + n + '</span>' : '';
@@ -407,14 +408,15 @@ function renderFooter() {
 }
 App.refreshBadges = function () {
   const u = Store.currentUser();
-  if (!u) return;
-  const map = { 'badge-cart': u.role === 'Buyer' ? Store.cartCount(u.id) : 0 };
-  Object.keys(map).forEach(function (id) {
-    const el = document.getElementById(id);
-    if (el) { el.textContent = map[id]; if (!map[id]) el.remove(); }
-    else if (map[id]) {
-      const link = document.querySelector('.hk-navbar a[href="cart.html"]');
-      if (link) link.insertAdjacentHTML('beforeend', '<span class="hk-count" id="' + id + '">' + map[id] + '</span>');
+  if (!u || u.role !== 'Buyer') return;
+  const counts = { cart: Store.cartCount(u.id), offers: Store.counteredCount(u.id) };
+  Object.keys(counts).forEach(function (key) {
+    const el = document.getElementById('badge-' + key);
+    if (el && counts[key]) el.textContent = counts[key];
+    else if (el) el.remove();
+    else if (counts[key]) {
+      const link = document.querySelector('.hk-navbar a[href="' + key + '.html"]');
+      if (link) link.insertAdjacentHTML('beforeend', '<span class="hk-count" id="badge-' + key + '">' + counts[key] + '</span>');
     }
   });
 };
