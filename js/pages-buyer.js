@@ -345,7 +345,12 @@ Pages.account = function (ctx) {
       App.field('Full name', '<input class="form-control" id="f-fullName" name="fullName" value="' + App.esc(u.fullName) + '">', 'fullName') +
       App.field('Email', '<input class="form-control" id="f-email" type="email" name="email" value="' + App.esc(u.email) + '">', 'email') +
       App.field('Contact number', '<input class="form-control" id="f-contact" type="tel" name="contact" value="' + App.esc(u.contact) + '">', 'contact') +
-      '<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save changes</button><button class="btn btn-outline-secondary" type="button" data-act="logout">Log out</button></div></form>') + '</div></div>';
+      '<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save changes</button><button class="btn btn-outline-secondary" type="button" data-act="logout">Log out</button></div></form>') + '</div></div>' +
+    (u.role === 'Buyer' ? '<section id="addresses" class="mt-5"></section>' : '');
+  if (u.role === 'Buyer') {
+    mountAddresses(document.getElementById('addresses'), u);
+    if (location.hash === '#addresses') document.getElementById('addresses').scrollIntoView();
+  }
 
   App.forms.account = function (form) {
     const d = App.formData(form), errs = {};
@@ -428,8 +433,8 @@ Pages.cart = function (ctx) {
       App.card('Shipping address', addrs.length ?
         '<select class="form-select mb-3" data-act="address" aria-label="Saved address">' + addrs.map(function (a) { return '<option value="' + a.id + '"' + (a.id === addressId ? ' selected' : '') + '>' + App.esc(a.street + ', ' + a.city + ', ' + a.province + ', ' + a.postalCode) + '</option>'; }).join('') + '</select>' +
         '<div class="rounded-3 p-3 small" style="background:var(--hk-canvas)"><i class="bi bi-geo-alt text-primary me-2"></i><strong>' + App.esc(addr.street) + '</strong><br><span class="ms-4">' + App.esc(addr.city + ', ' + addr.province + ', ' + addr.postalCode) + '</span></div>' :
-        '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border rounded-3 p-3" style="border-style:dashed !important"><span>You haven’t saved any address yet.</span><a class="btn btn-sm btn-primary" href="addresses.html">Add address</a></div>',
-        { action: '<a class="btn btn-sm btn-outline-secondary" href="addresses.html">Manage</a>' }) +
+        '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border rounded-3 p-3" style="border-style:dashed !important"><span>You haven’t saved any address yet.</span><a class="btn btn-sm btn-primary" href="account.html#addresses">Add address</a></div>',
+        { action: '<a class="btn btn-sm btn-outline-secondary" href="account.html#addresses">Manage</a>' }) +
       App.card('Payment method', payOpts) + '</div>' +
       '<aside class="col-lg-4"><div class="card hk-card"><div class="card-header"><h2 class="card-title">Order summary</h2></div><div class="card-body">' +
       '<dl class="mb-0"><div class="d-flex justify-content-between mb-2"><dt class="fw-normal">Items (' + ok.length + ')</dt><dd class="num mb-0">' + App.peso(total + saved) + '</dd></div>' +
@@ -462,7 +467,6 @@ Pages.orders = function (ctx) {
     const orders = db.orders.filter(function (o) { return o.buyerId === user.id; }).sort(function (a, b) { return b.id - a.id; });
     const review = function (id) { return db.reviews.find(function (r) { return r.orderId === id; }); };
     const eligible = orders.filter(function (o) { return o.status === 'Delivered' && !review(o.id); });
-    const offers = db.offers.filter(function (o) { return o.buyerId === user.id; });
 
     const orderCards = orders.map(function (o) {
       const rv = review(o.id);
@@ -482,18 +486,9 @@ Pages.orders = function (ctx) {
       App.field('Comment', '<textarea class="form-control" id="f-comment" name="comment" rows="3" maxlength="500" placeholder="How was the item and the seller?"></textarea>', 'comment') +
       '<button class="btn btn-primary w-100" type="submit">Submit review</button></form>', { subtitle: 'Your rating helps other buyers find trustworthy sellers.' }) : '';
 
-    const offerRows = offers.map(function (o) {
-      const l = Store.listing(o.listingId), exp = Store.isExpired(o), st = exp ? 'Expired' : o.status;
-      return '<tr><td>' + (l ? '<a class="fw-bold text-reset" href="product.html?id=' + l.id + '">' + App.esc(l.title) + '</a>' : '<span class="text-muted">Removed listing</span>') + '</td><td class="num">' + App.peso(o.amount) + '</td><td>' + App.badge(st) +
-        (o.status === 'Countered' && !exp ? '<div class="d-flex flex-wrap gap-1 mt-2"><button class="btn btn-sm btn-primary" data-act="accept-counter" data-id="' + o.id + '">Accept ' + App.peso(o.counterAmount) + '</button><button class="btn btn-sm btn-outline-secondary" data-act="decline-counter" data-id="' + o.id + '">Decline</button></div>' : '') +
-        (o.status === 'Accepted' ? '<a class="d-block small fw-bold mt-1" href="cart.html">Go to cart →</a>' : '') + '</td><td class="num small text-muted text-nowrap">' + o.expiresAt + '</td></tr>';
-    }).join('');
-    const offersCard = App.card('My offers', offers.length ? App.table(['Item', 'Offered', 'Status', 'Expires'], offerRows) :
-      '<p class="text-muted mb-0">No offers yet. Look for the ' + App.badge('Bargain allowed') + ' tag to haggle.</p>', { subtitle: 'Haggles you’ve made with sellers.', flush: offers.length > 0 });
-
     main.innerHTML = App.pageHeader('Orders', orders.length + ' order' + (orders.length === 1 ? '' : 's')) +
       '<div class="row g-4"><div class="col-lg-8">' + (orders.length ? orderCards : App.empty('box-seam', 'No orders yet', 'When you check out, your orders and their delivery progress show up here.', '<a class="btn btn-primary" href="browse.html">Browse items</a>')) +
-      '</div><div class="col-lg-4">' + reviewForm + offersCard + '</div></div>';
+      '</div><div class="col-lg-4">' + reviewForm + '</div></div>';
   }
   App.forms.review = function (form) {
     const d = App.formData(form);
@@ -501,8 +496,6 @@ Pages.orders = function (ctx) {
     if (!r.ok) return App.showErrors(form, { comment: r.error });
     App.toast('Thanks for your review!'); render();
   };
-  App.acts['accept-counter'] = function (el) { const r = Store.acceptCounter(el.dataset.id); App.toast(r.ok ? 'Counter accepted — added to your cart' : r.error, r.ok ? '' : 'error'); render(); };
-  App.acts['decline-counter'] = function (el) { Store.declineCounter(el.dataset.id); App.toast('Counter offer declined'); render(); };
   render();
 };
 
@@ -539,14 +532,14 @@ Pages.order = function (ctx) {
 };
 
 /* ------------------------------------------------------- ADDRESSES */
-Pages.addresses = function (ctx) {
-  const main = ctx.main, db = Store.db(), user = ctx.user;
+function mountAddresses(main, user) {
+  const db = Store.db();
   let editing = null;   // address being edited (or null = adding)
 
   function render() {
     const list = db.addresses.filter(function (a) { return a.userId === user.id; });
     const e = editing || { id: '', street: '', city: '', province: '', postalCode: '' };
-    main.innerHTML = App.pageHeader('Addresses', 'Where should we send your finds?') +
+    main.innerHTML = '<h2 class="h3 mb-1">Addresses</h2><p class="text-muted mb-3">Where should we send your finds?</p>' +
       '<div class="row g-4"><div class="col-lg-7">' + (list.length ? list.map(function (a, i) {
         return '<div class="card hk-card mb-3 ' + (editing && editing.id === a.id ? 'border-primary' : '') + '"><div class="card-body d-flex gap-3"><span class="hk-avatar flex-none" style="width:40px;height:40px"><i class="bi bi-geo-alt"></i></span>' +
           '<div class="flex-grow-1"><div class="fw-bold">' + App.esc(a.street) + (i === 0 ? ' <span class="badge tone-amber ms-1">Default</span>' : '') + '</div><div class="small text-muted">' + App.esc(a.city) + ' · ' + App.esc(a.province) + ' · <span class="num">' + App.esc(a.postalCode) + '</span></div>' +
@@ -583,5 +576,59 @@ Pages.addresses = function (ctx) {
     App.toast(editing ? 'Address updated' : 'Address saved');
     editing = null; render();
   };
+  render();}
+
+/* ---------------------------------------------------------- OFFERS */
+Pages.offers = function (ctx) {
+  const main = ctx.main, db = Store.db(), user = ctx.user;
+  const TABS = ['All', 'Pending', 'Accepted', 'Closed'];
+  let tab = 'All';
+  const stateOf = function (o) { return Store.isExpired(o) ? 'Expired' : o.status; };
+
+  function render() {
+    const mine = db.offers.filter(function (o) { return o.buyerId === user.id; }).slice().reverse();
+    const counters = mine.filter(function (o) { return o.status === 'Countered' && !Store.isExpired(o); });
+    const list = mine.filter(function (o) {
+      const st = stateOf(o);
+      if (tab === 'All') return true;
+      if (tab === 'Pending') return st === 'Pending' || st === 'Countered';
+      if (tab === 'Accepted') return st === 'Accepted';
+      return ['Rejected', 'Expired', 'Completed'].indexOf(st) >= 0;
+    });
+
+    const counterCards = counters.map(function (o) {
+      const l = Store.listing(o.listingId);
+      if (!l) return '';
+      return '<div class="col-md-6"><div class="card hk-card h-100 border-warning"><div class="card-body"><div class="d-flex gap-3">' +
+        '<a href="product.html?id=' + l.id + '">' + App.img(l.images[0], '', 'hk-thumb') + '</a><div class="flex-grow-1">' +
+        '<a class="fw-bold text-reset" href="product.html?id=' + l.id + '">' + App.esc(l.title) + '</a> ' + App.badge('Countered') +
+        '<div class="small text-muted">' + App.esc(Store.userName(l.sellerId)) + ' · listed ' + App.peso(l.price) + '</div></div></div>' +
+        '<div class="rounded-3 p-3 my-3" style="background:var(--hk-canvas)"><div class="small text-muted">You offered <span class="num">' + App.peso(o.amount) + '</span></div>' +
+        '<div class="h4 mb-1 num">Seller countered ' + App.peso(o.counterAmount) + '</div>' +
+        (o.counterMessage ? '<div class="fst-italic small">“' + App.esc(o.counterMessage) + '”</div>' : '') + '</div>' +
+        '<div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-primary" data-act="accept-counter" data-id="' + o.id + '">Accept ' + App.peso(o.counterAmount) + '</button>' +
+        '<button class="btn btn-outline-secondary" data-act="decline-counter" data-id="' + o.id + '">Decline</button><span class="small text-muted ms-auto">Expires ' + o.expiresAt + '</span></div></div></div></div>';
+    }).join('');
+
+    const rows = list.map(function (o) {
+      const l = Store.listing(o.listingId), st = stateOf(o);
+      return '<tr><td><div class="d-flex align-items-center gap-3">' + (l ? '<a href="product.html?id=' + l.id + '">' + App.img(l.images[0], '', 'hk-thumb') + '</a><a class="fw-bold text-reset" href="product.html?id=' + l.id + '">' + App.esc(l.title) + '</a>' : '<span class="text-muted">Removed listing</span>') + '</div></td>' +
+        '<td class="num">' + App.peso(o.amount) + '</td><td class="num text-muted">' + (o.counterAmount ? App.peso(o.counterAmount) : '—') + '</td><td>' + App.badge(st) +
+        (o.status === 'Accepted' ? '<a class="d-block small fw-bold mt-1" href="cart.html">Go to cart →</a>' : '') + '</td><td class="num small text-muted text-nowrap">' + o.expiresAt + '</td></tr>';
+    }).join('');
+
+    main.innerHTML = App.pageHeader('Offers', 'Haggles you’ve made with sellers.') +
+      (counters.length ? '<div class="alert alert-warning d-flex align-items-center gap-2"><i class="bi bi-bell-fill"></i><span><strong>' + counters.length + ' counter offer' + (counters.length > 1 ? 's' : '') + '</strong> waiting for your reply.</span></div><div class="row g-3 mb-4">' + counterCards + '</div>' : '') +
+      '<ul class="nav nav-pills mb-3">' + TABS.map(function (t) { return '<li class="nav-item"><button class="nav-link ' + (t === tab ? 'active' : '') + '" data-act="tab" data-tab="' + t + '">' + t + '</button></li>'; }).join('') + '</ul>' +
+      App.card('', list.length ? App.table(['Item', 'Your offer', 'Counter', 'Status', 'Expires'], rows) :
+        App.empty('chat-dots', mine.length ? 'Nothing here' : 'No offers yet', 'Look for the ' + App.badge('Bargain allowed') + ' tag on an item to haggle with the seller.', '<a class="btn btn-primary" href="browse.html">Browse items</a>'), { flush: list.length > 0 });
+  }
+  App.acts.tab = function (el) { tab = el.dataset.tab; render(); };
+  App.acts['accept-counter'] = function (el) {
+    const r = Store.acceptCounter(el.dataset.id);
+    App.toast(r.ok ? 'Counter accepted — added to your cart' : r.error, r.ok ? '' : 'error');
+    render(); App.refreshBadges();
+  };
+  App.acts['decline-counter'] = function (el) { Store.declineCounter(el.dataset.id); App.toast('Counter offer declined'); render(); App.refreshBadges(); };
   render();
 };

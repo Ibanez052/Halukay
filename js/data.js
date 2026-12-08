@@ -215,6 +215,9 @@ const Store = (function () {
       return l && l.sellerId === sellerId && o.status === 'Pending' && !Store.isExpired(o);
     }).length;
   };
+  Store.counteredCount = function (userId) {
+    return db.offers.filter(function (o) { return o.buyerId === userId && o.status === 'Countered' && !Store.isExpired(o); }).length;
+  };
   Store.cartCount = function (userId) { return db.cartItems.filter(function (c) { return c.userId === userId; }).length; };
   Store.openBugCount = function () { return db.bugReports.filter(function (b) { return b.status === 'Open'; }).length; };
 
