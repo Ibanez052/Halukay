@@ -1,0 +1,173 @@
+/* ==========================================================
+   Halukay - custom styles on top of Bootstrap 5.3
+   Colors are CSS variables so light/dark mode just swaps them.
+   ========================================================== */
+:root {
+  --hk-canvas: #faf7f0;
+  --hk-surface: #ffffff;
+  --hk-header: #fffdf8;
+  --hk-line: #e7e0d2;
+  --hk-line-strong: #d6cdbb;
+  --hk-ink: #1c1917;
+  --hk-muted: #57534e;
+  --hk-brand: #1e3a8a;
+  --hk-brand-solid: #1e3a8a;
+  --hk-brand-hover: #172554;
+  --hk-brand-soft: #e0e7ff;
+  --hk-marigold-soft: #fef3c7;
+  --hk-marigold-ink: #451a03;
+  --hk-crimson: #b91c1c;
+  --hk-crimson-soft: #fee2e2;
+
+  --bs-body-bg: var(--hk-canvas);
+  --bs-body-color: var(--hk-ink);
+  --bs-secondary-color: var(--hk-muted);
+  --bs-border-color: var(--hk-line);
+  --bs-link-color: var(--hk-brand);
+  --bs-link-hover-color: var(--hk-brand-hover);
+  --bs-font-sans-serif: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+}
+[data-bs-theme="dark"] {
+  --hk-canvas: #141210;
+  --hk-surface: #1f1c19;
+  --hk-header: #1a1715;
+  --hk-line: #37322d;
+  --hk-line-strong: #524b44;
+  --hk-ink: #f5f1ea;
+  --hk-muted: #b0a89e;
+  --hk-brand: #a5b4fc;
+  --hk-brand-solid: #3b55c4;
+  --hk-brand-hover: #4c67d6;
+  --hk-brand-soft: #252b4e;
+  --hk-marigold-soft: #402c0c;
+  --hk-marigold-ink: #fde68a;
+  --hk-crimson: #f87171;
+  --hk-crimson-soft: #451818;
+  --bs-body-bg: var(--hk-canvas);
+  --bs-body-color: var(--hk-ink);
+  --bs-border-color: var(--hk-line);
+}
+
+body { background: var(--hk-canvas); color: var(--hk-ink); -webkit-font-smoothing: antialiased; }
+.text-muted, .text-body-secondary { color: var(--hk-muted) !important; }
+a { text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3, h4 { font-weight: 800; letter-spacing: -0.01em; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons / forms ---------- */
+.btn-primary {
+  --bs-btn-bg: var(--hk-brand-solid); --bs-btn-border-color: var(--hk-brand-solid);
+  --bs-btn-hover-bg: var(--hk-brand-hover); --bs-btn-hover-border-color: var(--hk-brand-hover);
+  --bs-btn-active-bg: var(--hk-brand-hover); --bs-btn-active-border-color: var(--hk-brand-hover);
+  --bs-btn-disabled-bg: var(--hk-brand-solid); --bs-btn-disabled-border-color: var(--hk-brand-solid);
+  --bs-btn-color: #fff; --bs-btn-hover-color: #fff; --bs-btn-active-color: #fff;
+  font-weight: 700;
+}
+.btn-outline-secondary {
+  --bs-btn-color: var(--hk-ink); --bs-btn-border-color: var(--hk-line-strong);
+  --bs-btn-hover-bg: var(--hk-brand-soft); --bs-btn-hover-color: var(--hk-brand);
+  --bs-btn-hover-border-color: var(--hk-brand); font-weight: 600;
+}
+.btn-link-brand { color: var(--hk-brand); font-weight: 700; }
+.form-control, .form-select { background-color: var(--hk-surface); border-color: var(--hk-line-strong); color: var(--hk-ink); }
+.form-control:focus, .form-select:focus { border-color: var(--hk-brand); box-shadow: 0 0 0 .2rem rgba(59, 85, 196, .2); }
+.form-label { font-weight: 700; font-size: .875rem; }
+.input-group-text { background: var(--hk-canvas); border-color: var(--hk-line-strong); color: var(--hk-muted); }
+
+/* ---------- cards ---------- */
+.hk-card { background: var(--hk-surface); border: 1px solid var(--hk-line); border-radius: 1rem; --bs-card-bg: var(--hk-surface); --bs-card-cap-bg: transparent; }
+.hk-card > .card-header { background: transparent; border-bottom: 1px solid var(--hk-line); padding: 1rem 1.25rem; }
+.hk-card > .card-body { padding: 1.25rem; }
+.hk-card .card-title { font-weight: 800; margin: 0; font-size: 1.05rem; }
+.hk-empty { border: 2px dashed var(--hk-line-strong); border-radius: 1rem; background: color-mix(in srgb, var(--hk-surface) 60%, transparent); padding: 3rem 1.5rem; text-align: center; }
+.hk-empty .hk-empty-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--hk-marigold-soft); color: var(--hk-marigold-ink); display: inline-grid; place-items: center; font-size: 1.5rem; margin-bottom: 1rem; }
+
+/* ---------- header ---------- */
+.hk-navbar { background: var(--hk-header); padding: .85rem 0; }
+.hk-brand { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--hk-brand); letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: .55rem; margin-right: 1.25rem; }
+.hk-brand i { color: #f59e0b; font-size: 1.6rem; }
+.hk-brand:hover { text-decoration: none; color: var(--hk-brand); }
+.weave { height: 10px; background: repeating-linear-gradient(45deg, #1e3a8a 0 4px, transparent 4px 8px), repeating-linear-gradient(-45deg, #b91c1c 0, #b91c1c 4px, #f59e0b 4px, #f59e0b 8px); }
+.hk-search { flex: 1 1 auto; max-width: 440px; margin-right: 1.5rem; }
+.hk-search .form-control { background: var(--hk-header); border: 1px solid var(--hk-line-strong); border-radius: .5rem; padding: .6rem .9rem; box-shadow: none; }
+.hk-search .form-control:focus { border-color: var(--hk-brand); }
+.hk-link { display: inline-block; font-weight: 600; color: var(--hk-ink); padding: .45rem 0; border-bottom: 2px solid transparent; }
+.hk-link:hover { text-decoration: none; color: var(--hk-brand); }
+.hk-link.active { border-bottom-color: var(--hk-crimson); }
+.hk-iconbtn { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; border-radius: .6rem; }
+.hk-chip { display: inline-block; background: var(--hk-brand-soft); color: var(--hk-brand); font-size: .8rem; font-weight: 700; border-radius: 999px; padding: .35rem .85rem; white-space: nowrap; }
+.hk-chip:hover { text-decoration: none; filter: brightness(.96); }
+.hk-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--hk-brand-solid); color: #fff; display: inline-grid; place-items: center; font-size: .75rem; font-weight: 800; }
+.hk-count { background: #f59e0b; color: #1c1917; border-radius: 999px; font-size: .7rem; font-weight: 800; padding: 0 .4rem; margin-left: .25rem; }
+.guest-banner { background: var(--hk-marigold-soft); color: var(--hk-marigold-ink); font-size: .9rem; font-weight: 600; }
+.hk-footer { border-top: 1px solid var(--hk-line); background: var(--hk-header); }
+.form-select { border-radius: .75rem; padding-top: .6rem; padding-bottom: .6rem; }
+
+/* ---------- badges ---------- */
+.hk-badge { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; border-radius: 999px; padding: .15rem .6rem; font-size: .75rem; font-weight: 800; border: 1px solid transparent; }
+.tone-emerald { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+.tone-amber { background: var(--hk-marigold-soft); color: var(--hk-marigold-ink); border-color: #fde68a; }
+.tone-indigo { background: var(--hk-brand-soft); color: var(--hk-brand); border-color: #c7d2fe; }
+.tone-stone { background: #e7e5e4; color: #44403c; border-color: #d6d3d1; }
+.tone-crimson { background: var(--hk-crimson-soft); color: var(--hk-crimson); border-color: #fecaca; }
+[data-bs-theme="dark"] .tone-emerald { background: #022c22; color: #6ee7b7; border-color: #065f46; }
+[data-bs-theme="dark"] .tone-stone { background: #292524; color: #d6d3d1; border-color: #44403c; }
+[data-bs-theme="dark"] .tone-amber { border-color: #78350f; }
+[data-bs-theme="dark"] .tone-indigo { border-color: #3730a3; }
+[data-bs-theme="dark"] .tone-crimson { border-color: #7f1d1d; }
+
+/* ---------- price tag + hang-tag product card ---------- */
+.price-tag { position: relative; display: inline-flex; align-items: center; font-weight: 800; color: #1c1917; background: #f59e0b; clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); padding: 4px 12px 4px 22px; font-variant-numeric: tabular-nums; }
+.price-tag::before { content: ""; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--hk-canvas); }
+.price-tag.lg { font-size: 1.75rem; padding: 6px 18px 6px 30px; }
+.price-tag.lg::before { left: 13px; }
+.tag-card { background: var(--hk-surface); border: 1px solid var(--hk-line); border-radius: 1rem; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.tag-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(28, 25, 23, .12); }
+.tag-card .punch { position: absolute; left: 50%; top: .625rem; width: .75rem; height: .75rem; transform: translateX(-50%); border-radius: 50%; background: var(--hk-canvas); border: 1px solid var(--hk-line-strong); z-index: 2; }
+.tag-card .heart { position: absolute; right: .6rem; top: .6rem; z-index: 3; width: 36px; height: 36px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--hk-surface) 90%, transparent); color: var(--hk-muted); display: grid; place-items: center; }
+.tag-card .heart.on { color: var(--hk-crimson); }
+.tag-card .stretched-link::after { z-index: 1; }
+
+/* ---------- images ---------- */
+.hk-img { position: relative; overflow: hidden; background: var(--hk-canvas); }
+.hk-img > svg, .hk-img > img, .hk-img > .hk-noimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.hk-noimg { display: grid; place-items: center; color: var(--hk-muted); background: repeating-linear-gradient(135deg, var(--hk-canvas) 0 10px, var(--hk-line) 10px 20px); }
+.ar-43 { aspect-ratio: 4 / 3; }
+.ar-11 { aspect-ratio: 1 / 1; }
+.hk-thumb { width: 48px; height: 48px; border-radius: .6rem; flex: none; }
+.hk-thumb-btn { width: 72px; height: 72px; border-radius: .75rem; padding: 0; border: 2px solid transparent; overflow: hidden; background: none; }
+.hk-thumb-btn.active { border-color: var(--hk-brand); }
+.rounded-hk { border-radius: 1rem; }
+
+/* ---------- tables ---------- */
+.hk-table { --bs-table-bg: transparent; margin: 0; }
+.hk-table th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--hk-muted); font-weight: 800; white-space: nowrap; }
+.hk-table td, .hk-table th { border-color: var(--hk-line); vertical-align: middle; }
+
+/* ---------- misc ---------- */
+.stepper { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+.stepper .bar { height: 6px; border-radius: 999px; background: var(--hk-line); }
+.stepper .done .bar { background: var(--hk-brand-solid); }
+.stepper .lbl { margin-top: .4rem; font-size: .8rem; font-weight: 700; color: var(--hk-muted); }
+.stepper .done .lbl { color: var(--hk-ink); }
+.filter-chip { display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px; background: var(--hk-brand-soft); color: var(--hk-brand); font-weight: 700; font-size: .8rem; padding: .2rem .3rem .2rem .7rem; border: 0; }
+.filter-chip i { cursor: pointer; }
+.size-btn { min-width: 44px; }
+.size-check:checked + .btn { background: var(--hk-brand-solid); color: #fff; border-color: var(--hk-brand-solid); }
+.barcode { height: 38px; background: repeating-linear-gradient(90deg, var(--hk-ink) 0 2px, transparent 2px 4px, var(--hk-ink) 4px 5px, transparent 5px 9px, var(--hk-ink) 9px 12px, transparent 12px 14px); opacity: .85; border-radius: 2px; }
+.stat-tile { background: var(--hk-surface); border: 1px solid var(--hk-line); border-radius: 1rem; padding: 1rem 1.25rem; height: 100%; }
+.stat-tile .v { font-size: 1.9rem; font-weight: 800; line-height: 1.1; }
+.star-on { color: #f59e0b; }
+.star-off { color: #d6d3d1; }
+[data-bs-theme="dark"] .star-off { color: #57534e; }
+.rating-input button { border: 0; background: none; font-size: 1.75rem; padding: 0 .1rem; color: #d6d3d1; }
+.rating-input button.on { color: #f59e0b; }
+.drop-zone { border: 2px dashed var(--hk-line-strong); border-radius: .85rem; background: repeating-linear-gradient(135deg, var(--hk-canvas) 0 10px, var(--hk-line) 10px 20px); color: var(--hk-muted); font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; aspect-ratio: 4 / 3; width: 100%; }
+.drop-zone.wide { aspect-ratio: 3 / 1; grid-column: 1 / -1; }
+.drop-zone:hover, .drop-zone.over { border-color: var(--hk-brand); color: var(--hk-brand); }
+.img-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.img-grid.two { grid-template-columns: repeat(2, 1fr); }
+.toast-container { z-index: 2000; }
+.fade-in { animation: hkfade .2s ease-out; }
+@keyframes hkfade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
