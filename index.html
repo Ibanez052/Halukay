@@ -3,7 +3,9 @@
 <script src="js/data.js"></script>
 <script>
   // Start page: send people to their home page, or to sign in.
-  var role = Store.role();
   var home = { Seller: 'seller-listings.html', Admin: 'admin.html', Buyer: 'browse.html', Guest: 'browse.html' };
-  location.replace(role ? home[role] : 'auth.html');
+  Store.init().then(function () {
+    var role = Store.role();
+    location.replace(role ? home[role] : 'auth.html');
+  }).catch(function () { location.replace('auth.html'); });
 </script></head><body></body></html>

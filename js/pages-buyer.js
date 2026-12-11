@@ -3,6 +3,41 @@
    auth, browse, product, account, wishlist, cart, orders, order, addresses
    ============================================================ */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// sample sign-in buttons: empty because the database starts without accounts
+const DEMO_ACCOUNTS = [];
+
+// "You ₱150 → Seller ₱175 → You ₱160": the haggling so far
+function negotiationLine(o, viewer) {
+  viewer = viewer || 'Buyer';
+  if (!o.history || o.history.length < 2) return '';
+  return '<div class="small text-muted mb-2"><i class="bi bi-arrow-left-right me-1"></i>' + o.history.map(function (h) {
+    return (h.by === viewer ? 'You ' : h.by + ' ') + '<span class="num">' + App.peso(h.amount) + '</span>';
+  }).join(' → ') + '</div>';
+}
+// the buyer answers a seller's counter with a counter of their own
+function openCounterBack(o, done) {
+  const l = Store.listing(o.listingId);
+  if (!l) return;
+  const lo = o.amount, hi = o.counterAmount;
+  const quick = [0.25, 0.5, 0.75].map(function (k) { return Math.round(lo + (hi - lo) * k); }).filter(function (v) { return v > lo && v < hi; });
+  const dlg = App.modal({
+    title: 'Counter back', size: 'modal-dialog-centered',
+    body: '<form id="cb-form" data-form="counterback" novalidate><p class="fw-bold mb-1">' + App.esc(l.title) + '</p>' + negotiationLine(o) +
+      '<dl class="row small"><dt class="col-6 fw-normal text-muted">Your last offer</dt><dd class="col-6 text-end num">' + App.peso(lo) + '</dd>' +
+      '<dt class="col-6 fw-normal text-muted">Seller’s counter</dt><dd class="col-6 text-end num">' + App.peso(hi) + '</dd></dl>' +
+      App.field('Your counter (₱)', '<div class="input-group"><span class="input-group-text">₱</span><input class="form-control" id="f-amount" type="number" name="amount" placeholder="' + Math.round((lo + hi) / 2) + '"></div>', 'amount', 'Between ' + App.peso(lo + 1) + ' and ' + App.peso(hi - 1) + '.') +
+      '<div class="d-flex gap-2 mb-3">' + quick.map(function (v) { return '<button type="button" class="btn btn-sm btn-outline-secondary num" data-act="quick" data-v="' + v + '">' + App.peso(v) + '</button>'; }).join('') + '</div>' +
+      App.field('Message (optional)', '<textarea class="form-control" id="f-message" name="message" rows="2" maxlength="240" placeholder="How about a bit lower?"></textarea>', 'message') + '</form>',
+    footer: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" form="cb-form" class="btn btn-primary"><i class="bi bi-arrow-left-right me-1"></i>Send counter</button>'
+  });
+  App.acts.quick = function (b) { dlg.el.querySelector('[name=amount]').value = b.dataset.v; };
+  App.forms.counterback = async function (form) {
+    const d = App.formData(form);
+    const r = await Store.counterBack(o.id, d.amount, d.message);
+    if (!r.ok) return App.showErrors(form, { amount: r.error });
+    dlg.hide(); App.toast('Counter sent to the seller'); done();
+  };
+}
 
 /* ------------------------------------------------------------ AUTH */
 Pages.auth = function (ctx) {
@@ -10,7 +45,6 @@ Pages.auth = function (ctx) {
   let mode = ctx.params.get('mode') === 'register' ? 'register' : 'login';
 
   function render() {
-    const users = Store.db().users;
     const login = mode === 'login';
     main.innerHTML =
       '<div class="row justify-content-center"><div class="col-md-9 col-lg-6">' +
@@ -19,20 +53,20 @@ Pages.auth = function (ctx) {
       '<p class="text-muted">' + (login ? 'Sign in to keep digging through the racks.' : 'Join Halukay to buy, haggle or sell thrifted finds.') + '</p>' +
       '<ul class="nav nav-pills nav-fill mb-4"><li class="nav-item"><button class="nav-link ' + (login ? 'active' : '') + '" data-act="mode" data-mode="login">Sign in</button></li>' +
       '<li class="nav-item"><button class="nav-link ' + (login ? '' : 'active') + '" data-act="mode" data-mode="register">Register</button></li></ul>' +
-      (login ? loginForm(users) : registerForm()) +
+      (login ? loginForm() : registerForm()) +
       '<hr><button type="button" class="btn btn-outline-secondary w-100" data-act="guest"><i class="bi bi-person me-1"></i>Continue as Guest</button>' +
       '<p class="small text-muted text-center mt-2 mb-0">Guests can browse but cannot buy, save items or make offers.</p>' +
       '</div></div></div></div>';
   }
-  function loginForm(users) {
+  function loginForm() {
     return '<form data-form="login" novalidate><div id="auth-error" class="alert alert-danger py-2 d-none" role="alert"></div>' +
       App.field('Email', '<input class="form-control" id="f-email" type="email" name="email" autocomplete="email" placeholder="you@example.com">', 'email') +
       App.field('Password', '<input class="form-control" id="f-password" type="password" name="password" autocomplete="current-password">', 'password') +
       '<button class="btn btn-primary w-100 btn-lg" type="submit">Sign in</button></form>' +
-      '<div class="mt-4"><p class="small fw-bold mb-2">Demo accounts <span class="text-muted fw-normal">(password: ' + Store.DEMO_PASSWORD + ')</span></p><div class="d-flex flex-wrap gap-2">' +
-      users.slice(0, 5).map(function (u) {
-        return '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="demo" data-email="' + App.esc(u.email) + '">' + App.esc(u.fullName.split(' ')[0]) + ' · ' + u.role + '</button>';
-      }).join('') + '</div></div>';
+      (Store.demoMode() ? '<div class="mt-4"><p class="small fw-bold mb-2">Demo accounts <span class="text-muted fw-normal">(password: ' + Store.DEMO_PASSWORD + ')</span></p><div class="d-flex flex-wrap gap-2">' +
+      DEMO_ACCOUNTS.map(function (u) {
+        return '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="demo" data-email="' + App.esc(u.email) + '">' + App.esc(u.name) + ' · ' + u.role + '</button>';
+      }).join('') + '</div></div>' : '');
   }
   function registerForm() {
     return '<form data-form="register" novalidate><div id="auth-error" class="alert alert-danger py-2 d-none" role="alert"></div>' +
@@ -51,22 +85,22 @@ Pages.auth = function (ctx) {
   }
 
   App.acts.mode = function (el) { mode = el.dataset.mode; render(); };
-  App.acts.guest = function () { Store.continueAsGuest(); location.href = 'browse.html'; };
+  App.acts.guest = async function () { await Store.continueAsGuest(); location.href = 'browse.html'; };
   App.acts.demo = function (el) {
     document.getElementById('f-email').value = el.dataset.email;
     document.getElementById('f-password').value = Store.DEMO_PASSWORD;
   };
-  App.forms.login = function (form) {
+  App.forms.login = async function (form) {
     const d = App.formData(form), errs = {};
     if (!EMAIL_RE.test(d.email.trim())) errs.email = 'Enter a valid email.';
     if (!d.password) errs.password = 'Enter your password.';
     if (!App.showErrors(form, errs)) return;
-    const r = Store.login(d.email, d.password);
+    const r = await Store.login(d.email, d.password);
     if (!r.ok) return showAuthError(r.error);
     App.flash('Welcome back, ' + r.user.fullName.split(' ')[0] + '!');
     location.href = App.homeFor(r.user.role);
   };
-  App.forms.register = function (form) {
+  App.forms.register = async function (form) {
     const d = App.formData(form), errs = {};
     d.contact = d.contact.replace(/[\s-]/g, '');
     if (d.fullName.trim().length < 3) errs.fullName = 'Enter your full name (3+ characters).';
@@ -74,7 +108,7 @@ Pages.auth = function (ctx) {
     if (!/^(09|\+639)\d{9}$/.test(d.contact)) errs.contact = 'Enter a PH mobile number like 09123456789.';
     if (d.password.length < 8) errs.password = 'Password must be at least 8 characters.';
     if (!App.showErrors(form, errs)) return;
-    const r = Store.register(d);
+    const r = await Store.register(d);
     if (!r.ok) return showAuthError(r.error);
     App.flash('Account created. Welcome to Halukay!');
     location.href = App.homeFor(r.user.role);
@@ -98,17 +132,15 @@ Pages.browse = function (ctx) {
     '<section class="col-lg-9"><div id="browse-chips" class="d-flex flex-wrap gap-2 mb-3"></div><div id="browse-results"></div></section></div>';
 
   function renderFilters() {
+    const opt = function (value, label, on) { return '<option value="' + App.esc(value) + '"' + (on ? ' selected' : '') + '>' + App.esc(label) + '</option>'; };
     document.getElementById('filter-box').innerHTML =
-      '<div class="mb-3"><div class="form-label">Category</div>' + db.categories.map(function (c) {
-        return '<div class="form-check"><input class="form-check-input" type="checkbox" id="cat-' + c.id + '" data-cat="' + c.id + '"' + (state.cats.indexOf(c.id) >= 0 ? ' checked' : '') + '><label class="form-check-label" for="cat-' + c.id + '">' + App.esc(c.name) + '</label></div>';
-      }).join('') + '</div>' +
-      '<div class="mb-3"><div class="form-label">Size</div><div class="d-flex flex-wrap gap-1">' + SIZES.map(function (s) {
-        return '<input type="checkbox" class="btn-check size-check" id="sz-' + s + '" data-size="' + s + '"' + (state.sizes.indexOf(s) >= 0 ? ' checked' : '') + '><label class="btn btn-sm btn-outline-secondary size-btn" for="sz-' + s + '">' + s + '</label>';
-      }).join('') + '</div></div>' +
-      '<div class="mb-3"><label class="form-label" for="f-cond">Condition</label><select class="form-select" id="f-cond"><option>All</option>' +
-      Store.CONDITIONS.map(function (c) { return '<option' + (state.cond === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
-      '<div class="mb-3"><label class="form-label" for="f-max">Max price</label><div class="input-group mb-2"><span class="input-group-text">₱</span><input class="form-control" id="f-max" type="number" min="0" value="' + state.max + '"></div>' +
-      '<input type="range" class="form-range" id="f-range" min="0" max="' + maxPrice + '" step="10" value="' + Math.min(state.max, maxPrice) + '"></div>' +
+      '<div class="mb-3"><label class="form-label" for="f-cat">Category</label><select class="form-select" id="f-cat">' + opt('', 'All', !state.cats.length) +
+      db.categories.map(function (c) { return opt(c.id, c.name, state.cats[0] === c.id); }).join('') + '</select></div>' +
+      '<div class="mb-3"><label class="form-label" for="f-size">Size</label><select class="form-select" id="f-size">' + opt('', 'All sizes', !state.sizes.length) +
+      SIZES.map(function (s) { return opt(s, s, state.sizes[0] === s); }).join('') + '</select></div>' +
+      '<div class="mb-3"><label class="form-label" for="f-cond">Condition</label><select class="form-select" id="f-cond">' + opt('All', 'All', state.cond === 'All') +
+      Store.CONDITIONS.map(function (c) { return opt(c, c, state.cond === c); }).join('') + '</select></div>' +
+      '<div class="mb-3"><label class="form-label" for="f-max">Max price</label><div class="input-group"><span class="input-group-text">₱</span><input class="form-control" id="f-max" type="number" min="0" value="' + state.max + '"></div></div>' +
       '<div class="form-check"><input class="form-check-input" type="checkbox" id="f-hide"' + (state.hideSold ? ' checked' : '') + '><label class="form-check-label" for="f-hide">Hide sold items</label></div>';
   }
 
@@ -161,8 +193,8 @@ Pages.browse = function (ctx) {
   // filter controls
   main.addEventListener('change', function (e) {
     const t = e.target;
-    if (t.dataset.cat) { toggle(state.cats, t.dataset.cat, t.checked); }
-    else if (t.dataset.size) { toggle(state.sizes, t.dataset.size, t.checked); }
+    if (t.id === 'f-cat') state.cats = t.value ? [t.value] : [];
+    else if (t.id === 'f-size') state.sizes = t.value ? [t.value] : [];
     else if (t.id === 'f-cond') state.cond = t.value;
     else if (t.id === 'f-hide') state.hideSold = t.checked;
     else if (t.id === 'f-sort') state.sort = t.value;
@@ -173,11 +205,6 @@ Pages.browse = function (ctx) {
     if (e.target.id === 'f-max') {
       const v = Number(e.target.value);
       state.max = e.target.value === '' || isNaN(v) ? maxPrice : v;
-      document.getElementById('f-range').value = Math.min(state.max, maxPrice);
-      renderResults();
-    } else if (e.target.id === 'f-range') {
-      state.max = Number(e.target.value);
-      document.getElementById('f-max').value = state.max;
       renderResults();
     }
   });
@@ -195,9 +222,9 @@ Pages.browse = function (ctx) {
     else if (k === 'hide') state.hideSold = false;
     renderFilters(); renderResults();
   };
-  App.acts.wish = function (el) {
+  App.acts.wish = async function (el) {
     if (!App.requireBuyer('save items to your wishlist')) return;
-    const r = Store.toggleWishlist(el.dataset.id);
+    const r = await Store.toggleWishlist(el.dataset.id);
     if (r.ok) App.toast(r.added ? 'Saved to your wishlist' : 'Removed from your wishlist');
     renderResults();
   };
@@ -259,7 +286,7 @@ Pages.product = function (ctx) {
       offerBox(l, role, user) + '</div></div>' +
       '<section class="mt-5"><h2 class="h4 mb-3">Seller reviews</h2>' + (reviews.length ? '<div class="row g-3">' + reviews.map(function (r) {
         return '<div class="col-md-6"><div class="card hk-card h-100"><div class="card-body">' + App.stars(r.rating) + '<p class="mt-2 mb-2">' + (r.comment ? '“' + App.esc(r.comment) + '”' : '<span class="text-muted">No comment.</span>') + '</p>' +
-          '<div class="small text-muted">' + App.esc(Store.userName(r.reviewerId)) + ' · ' + r.createdAt + '</div></div></div></div>';
+          '<div class="small text-muted">' + App.esc(Store.userName(r.reviewerId)) + '</div></div></div></div>';
       }).join('') + '</div>' : '<p class="text-muted">No reviews yet.</p>') + '</section>' +
       (more.length ? '<section class="mt-5"><h2 class="h4 mb-3">More from this seller</h2><div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">' + more.map(function (m) { return App.listingCard(m, {}); }).join('') + '</div></section>' : '');
   }
@@ -274,11 +301,12 @@ Pages.product = function (ctx) {
     const o = Store.latestOffer(user.id, l.id);
     const expired = o && Store.isExpired(o);
     if (o && o.status === 'Pending' && !expired)
-      return head + '<p class="mb-1">Your offer of <strong>' + App.peso(o.amount) + '</strong> is waiting for the seller.</p><p class="small text-muted mb-0">Expires ' + o.expiresAt + '</p></div></div>';
+      return head + negotiationLine(o) + '<p class="mb-1">Your ' + (o.buyerCountered ? 'counter' : 'offer') + ' of <strong>' + App.peso(o.amount) + '</strong> is waiting for the seller.</p><p class="small text-muted mb-0">Expires ' + o.expiresAt + '</p></div></div>';
     if (o && o.status === 'Countered' && !expired)
-      return head + '<p class="mb-1">The seller countered with <strong>' + App.peso(o.counterAmount) + '</strong>.</p>' +
+      return head + negotiationLine(o) + '<p class="mb-1">The seller countered with <strong>' + App.peso(o.counterAmount) + '</strong>.</p>' +
         (o.counterMessage ? '<p class="fst-italic text-muted">“' + App.esc(o.counterMessage) + '”</p>' : '') +
-        '<div class="d-flex gap-2"><button class="btn btn-primary" data-act="accept-counter" data-id="' + o.id + '">Accept ' + App.peso(o.counterAmount) + '</button>' +
+        '<div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" data-act="accept-counter" data-id="' + o.id + '">Accept ' + App.peso(o.counterAmount) + '</button>' +
+        '<button class="btn btn-outline-secondary" data-act="counter-back" data-id="' + o.id + '"><i class="bi bi-arrow-left-right me-1"></i>Counter back</button>' +
         '<button class="btn btn-outline-secondary" data-act="decline-counter" data-id="' + o.id + '">Decline</button></div><p class="small text-muted mt-2 mb-0">Expires ' + o.expiresAt + '</p></div></div>';
     if (o && o.status === 'Accepted')
       return head + '<p class="mb-1 text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Offer accepted at ' + App.peso(o.agreedPrice != null ? o.agreedPrice : o.amount) + '!</p><p class="mb-2">It’s in your cart at this price.</p><a class="btn btn-primary" href="cart.html">Go to cart</a></div></div>';
@@ -290,28 +318,32 @@ Pages.product = function (ctx) {
   }
 
   App.acts.thumb = function (el) { shown = Number(el.dataset.i); render(); };
-  App.acts['add-cart'] = function () {
+  App.acts['add-cart'] = async function () {
     if (!App.requireBuyer('add items to your cart')) return;
-    const r = Store.addToCart(l.id);
+    const r = await Store.addToCart(l.id);
     App.toast(r.ok ? 'Added to your cart' : r.error, r.ok ? '' : 'error');
     render(); App.refreshBadges();
   };
-  App.acts.wish = function () {
+  App.acts.wish = async function () {
     if (!App.requireBuyer('save items to your wishlist')) return;
-    const r = Store.toggleWishlist(l.id);
+    const r = await Store.toggleWishlist(l.id);
     if (r.ok) App.toast(r.added ? 'Saved to your wishlist' : 'Removed from your wishlist');
     render();
   };
   App.acts['offer-gate'] = function () { App.requireBuyer('make an offer'); };
-  App.acts['accept-counter'] = function (el) {
-    const r = Store.acceptCounter(el.dataset.id);
+  App.acts['accept-counter'] = async function (el) {
+    const r = await Store.acceptCounter(el.dataset.id);
     App.toast(r.ok ? 'Counter accepted — added to your cart' : r.error, r.ok ? '' : 'error');
     render(); App.refreshBadges();
   };
-  App.acts['decline-counter'] = function (el) { Store.declineCounter(el.dataset.id); App.toast('Counter offer declined'); render(); };
-  App.forms.offer = function (form) {
+  App.acts['decline-counter'] = async function (el) { await App.must(Store.declineCounter(el.dataset.id)); App.toast('Counter offer declined'); render(); };
+  App.acts['counter-back'] = function (el) {
+    const o = Store.db().offers.find(function (x) { return x.id === el.dataset.id; });
+    if (o) openCounterBack(o, function () { render(); App.refreshBadges(); });
+  };
+  App.forms.offer = async function (form) {
     const d = App.formData(form);
-    const r = Store.submitOffer(l.id, d.amount, d.message);
+    const r = await Store.submitOffer(l.id, d.amount, d.message);
     if (!r.ok) return App.showErrors(form, { amount: r.error });
     App.toast('Offer sent to the seller');
     render();
@@ -352,13 +384,13 @@ Pages.account = function (ctx) {
     if (location.hash === '#addresses') document.getElementById('addresses').scrollIntoView();
   }
 
-  App.forms.account = function (form) {
+  App.forms.account = async function (form) {
     const d = App.formData(form), errs = {};
     if (d.fullName.trim().length < 3) errs.fullName = 'Enter your full name (3+ characters).';
     if (!EMAIL_RE.test(d.email.trim())) errs.email = 'Enter a valid email.';
     if (d.contact.trim().length < 7) errs.contact = 'Enter a contact number (7+ characters).';
     if (!App.showErrors(form, errs)) return;
-    const r = Store.updateUser(u.id, { fullName: d.fullName, email: d.email, contact: d.contact });
+    const r = await Store.updateUser(u.id, { fullName: d.fullName, email: d.email, contact: d.contact });
     if (!r.ok) return App.showErrors(form, { email: r.error });
     App.flash('Account details saved.');
     location.reload();
@@ -381,12 +413,12 @@ Pages.wishlist = function (ctx) {
         return App.listingCard(l, { footer: foot });
       }).join('') + '</div>' : App.empty('heart', 'No saved items yet', 'Tap the heart on any item to keep it here while you decide.', '<a class="btn btn-primary" href="browse.html">Browse items</a>'));
   }
-  App.acts['add-cart'] = function (el) {
-    const r = Store.addToCart(el.dataset.id);
+  App.acts['add-cart'] = async function (el) {
+    const r = await Store.addToCart(el.dataset.id);
     App.toast(r.ok ? 'Added to your cart' : r.error, r.ok ? '' : 'error');
     render(); App.refreshBadges();
   };
-  App.acts.unwish = function (el) { Store.toggleWishlist(el.dataset.id); App.toast('Removed from your wishlist'); render(); };
+  App.acts.unwish = async function (el) { await App.must(Store.toggleWishlist(el.dataset.id)); App.toast('Removed from your wishlist'); render(); };
   render();
 };
 
@@ -446,13 +478,13 @@ Pages.cart = function (ctx) {
       '<button class="btn btn-primary btn-lg w-100 mt-3" data-act="place"' + (!ok.length || !addr ? ' disabled' : '') + '>Place order</button>' +
       (!addr ? '<p class="small text-muted text-center mt-2 mb-0">Add a shipping address to continue.</p>' : '') + '</div></div></aside></div>';
   }
-  App.acts.remove = function (el) { Store.removeFromCart(el.dataset.id); render(); App.refreshBadges(); };
+  App.acts.remove = async function (el) { await App.must(Store.removeFromCart(el.dataset.id)); render(); App.refreshBadges(); };
   App.acts.method = function (el) { method = el.value; render(); };
   App.acts.address = function () { /* handled by change listener */ };
   main.addEventListener('change', function (e) { if (e.target.dataset.act === 'address') { addressId = e.target.value; error = ''; render(); } });
-  App.acts.place = function () {
+  App.acts.place = async function () {
     error = '';
-    const r = Store.placeOrder({ addressId: addressId, method: method });
+    const r = await Store.placeOrder({ addressId: addressId, method: method });
     if (!r.ok) { error = r.error; return render(); }
     App.flash(r.orders.length === 1 ? 'Order #' + r.orders[0].id + ' placed!' : r.orders.length + ' orders placed!');
     location.href = r.orders.length === 1 ? 'order.html?id=' + r.orders[0].id : 'orders.html';
@@ -490,9 +522,9 @@ Pages.orders = function (ctx) {
       '<div class="row g-4"><div class="col-lg-8">' + (orders.length ? orderCards : App.empty('box-seam', 'No orders yet', 'When you check out, your orders and their delivery progress show up here.', '<a class="btn btn-primary" href="browse.html">Browse items</a>')) +
       '</div><div class="col-lg-4">' + reviewForm + '</div></div>';
   }
-  App.forms.review = function (form) {
+  App.forms.review = async function (form) {
     const d = App.formData(form);
-    const r = Store.submitReview(Number(d.orderId), d.rating, d.comment);
+    const r = await Store.submitReview(Number(d.orderId), d.rating, d.comment);
     if (!r.ok) return App.showErrors(form, { comment: r.error });
     App.toast('Thanks for your review!'); render();
   };
@@ -558,13 +590,14 @@ function mountAddresses(main, user) {
   App.acts.cancel = function () { editing = null; render(); };
   App.acts.delete = async function (el) {
     const a = db.addresses.find(function (x) { return x.id === el.dataset.id; });
-    if (await App.confirm({ title: 'Delete address?', message: a.street + ', ' + a.city + ' will be removed from your address book. Past orders keep their shipping details.', confirmLabel: 'Delete', danger: true })) {
-      Store.deleteAddress(a.id);
+    if (await App.confirm({ title: 'Delete address?', message: a.street + ', ' + a.city + ' will be removed from your address book. An address used for an order can’t be deleted.', confirmLabel: 'Delete', danger: true })) {
+      const r = await Store.deleteAddress(a.id);
+      if (!r.ok) return App.toast(r.error, 'error');
       if (editing && editing.id === a.id) editing = null;
       render();
     }
   };
-  App.forms.address = function (form) {
+  App.forms.address = async function (form) {
     const d = App.formData(form), errs = {};
     if (d.street.trim().length < 5) errs.street = 'Enter the street, barangay and house no.';
     if (!d.city.trim()) errs.city = 'City is required.';
@@ -572,7 +605,8 @@ function mountAddresses(main, user) {
     if (!/^\d{4}$/.test(d.postalCode.trim())) errs.postalCode = 'PH postal codes have 4 digits.';
     if (!App.showErrors(form, errs)) return;
     d.id = editing ? editing.id : '';
-    Store.saveAddress(d);
+    const sr = await Store.saveAddress(d);
+    if (!sr.ok) return App.toast(sr.error, 'error');
     App.toast(editing ? 'Address updated' : 'Address saved');
     editing = null; render();
   };
@@ -603,10 +637,11 @@ Pages.offers = function (ctx) {
         '<a href="product.html?id=' + l.id + '">' + App.img(l.images[0], '', 'hk-thumb') + '</a><div class="flex-grow-1">' +
         '<a class="fw-bold text-reset" href="product.html?id=' + l.id + '">' + App.esc(l.title) + '</a> ' + App.badge('Countered') +
         '<div class="small text-muted">' + App.esc(Store.userName(l.sellerId)) + ' · listed ' + App.peso(l.price) + '</div></div></div>' +
-        '<div class="rounded-3 p-3 my-3" style="background:var(--hk-canvas)"><div class="small text-muted">You offered <span class="num">' + App.peso(o.amount) + '</span></div>' +
+        '<div class="rounded-3 p-3 my-3" style="background:var(--hk-canvas)">' + negotiationLine(o) + '<div class="small text-muted">' + (o.rounds > 1 ? 'Your last offer' : 'You offered') + ' <span class="num">' + App.peso(o.amount) + '</span></div>' +
         '<div class="h4 mb-1 num">Seller countered ' + App.peso(o.counterAmount) + '</div>' +
         (o.counterMessage ? '<div class="fst-italic small">“' + App.esc(o.counterMessage) + '”</div>' : '') + '</div>' +
         '<div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-primary" data-act="accept-counter" data-id="' + o.id + '">Accept ' + App.peso(o.counterAmount) + '</button>' +
+        '<button class="btn btn-outline-secondary" data-act="counter-back" data-id="' + o.id + '"><i class="bi bi-arrow-left-right me-1"></i>Counter back</button>' +
         '<button class="btn btn-outline-secondary" data-act="decline-counter" data-id="' + o.id + '">Decline</button><span class="small text-muted ms-auto">Expires ' + o.expiresAt + '</span></div></div></div></div>';
     }).join('');
 
@@ -624,11 +659,15 @@ Pages.offers = function (ctx) {
         App.empty('chat-dots', mine.length ? 'Nothing here' : 'No offers yet', 'Look for the ' + App.badge('Bargain allowed') + ' tag on an item to haggle with the seller.', '<a class="btn btn-primary" href="browse.html">Browse items</a>'), { flush: list.length > 0 });
   }
   App.acts.tab = function (el) { tab = el.dataset.tab; render(); };
-  App.acts['accept-counter'] = function (el) {
-    const r = Store.acceptCounter(el.dataset.id);
+  App.acts['accept-counter'] = async function (el) {
+    const r = await Store.acceptCounter(el.dataset.id);
     App.toast(r.ok ? 'Counter accepted — added to your cart' : r.error, r.ok ? '' : 'error');
     render(); App.refreshBadges();
   };
-  App.acts['decline-counter'] = function (el) { Store.declineCounter(el.dataset.id); App.toast('Counter offer declined'); render(); App.refreshBadges(); };
+  App.acts['decline-counter'] = async function (el) { await App.must(Store.declineCounter(el.dataset.id)); App.toast('Counter offer declined'); render(); App.refreshBadges(); };
+  App.acts['counter-back'] = function (el) {
+    const o = db.offers.find(function (x) { return x.id === el.dataset.id; });
+    if (o) openCounterBack(o, function () { render(); App.refreshBadges(); });
+  };
   render();
 };

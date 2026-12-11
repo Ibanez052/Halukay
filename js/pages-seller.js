@@ -9,14 +9,14 @@ function listingFields(f, showStatus) {
   return App.field('Product name <span class="text-danger">*</span>', '<input class="form-control" id="f-title" name="title" maxlength="80" placeholder="e.g. Vintage Denim Jacket" value="' + App.esc(f.title) + '">', 'title') +
     '<div class="row"><div class="col-sm-6">' + App.field('Category <span class="text-danger">*</span>',
       '<select class="form-select" id="f-categoryId" name="categoryId">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === f.categoryId ? ' selected' : '') + '>' + App.esc(c.name) + '</option>'; }).join('') + '</select>', 'categoryId') + '</div>' +
-    '<div class="col-sm-6">' + App.field('Size <span class="text-danger">*</span>', '<input class="form-control" id="f-size" name="size" maxlength="8" placeholder="S, M, L, XL, 32, 42…" value="' + App.esc(f.size) + '">', 'size') + '</div></div>' +
+    '<div class="col-sm-6">' + App.field('Size <span class="text-danger">*</span>', '<input class="form-control" id="f-size" name="size" maxlength="3" placeholder="S, M, L, XL, 32, 42…" value="' + App.esc(f.size) + '">', 'size') + '</div></div>' +
     '<div class="row"><div class="col-sm-6">' + App.field('Condition', '<select class="form-select" id="f-condition" name="condition">' + Store.CONDITIONS.map(function (c) { return '<option' + (c === f.condition ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>', 'condition') + '</div>' +
     '<div class="col-sm-6">' + App.field('Price (₱) <span class="text-danger">*</span>', '<div class="input-group"><span class="input-group-text">₱</span><input class="form-control" id="f-price" type="number" min="1" name="price" placeholder="250" value="' + App.esc(f.price) + '"></div>', 'price') + '</div></div>' +
     (showStatus ? App.field('Status', '<select class="form-select" id="f-status" name="status"><option' + (f.status === 'Available' ? ' selected' : '') + '>Available</option><option' + (f.status === 'Sold' ? ' selected' : '') + '>Sold</option></select>', 'status') : '') +
     '<div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" role="switch" id="f-allowBargain" name="allowBargain" value="1"' + (f.allowBargain ? ' checked' : '') + '><label class="form-check-label fw-bold" for="f-allowBargain">Allow bargain</label></div>' +
     '<p class="small text-muted">Buyers can send offers below your price. You can accept, reject or counter.</p>' +
     '<div id="min-offer-box"' + (f.allowBargain ? '' : ' class="d-none"') + '>' + App.field('Min. offer price (₱)', '<div class="input-group"><span class="input-group-text">₱</span><input class="form-control" id="f-minOffer" type="number" min="1" name="minOffer" value="' + App.esc(f.minOffer) + '"></div>', 'minOffer', 'Optional — offers below this are blocked automatically.') + '</div>' +
-    App.field('Description', '<textarea class="form-control" id="f-description" name="description" rows="3" maxlength="600" placeholder="Measurements, flaws, fabric, where it’s from…">' + App.esc(f.description) + '</textarea>', 'description');
+    App.field('Description', '<textarea class="form-control" id="f-description" name="description" rows="3" maxlength="500" placeholder="Measurements, flaws, fabric, where it’s from…">' + App.esc(f.description) + '</textarea>', 'description');
 }
 function readListingForm(form, images) {
   const d = App.formData(form);
@@ -30,6 +30,7 @@ function validateListing(f) {
   if (f.title.trim().length < 3) e.title = 'Give the item a clear name (3+ characters).';
   if (!f.categoryId) e.categoryId = 'Pick a category.';
   if (!f.size.trim()) e.size = 'Enter a size, e.g. M or 32.';
+  else if (f.size.trim().length > 3) e.size = 'Size can be up to 3 characters.';
   const price = Number(f.price);
   if (!f.price || !isFinite(price) || price <= 0) e.price = 'Enter a price above ₱0.';
   if (f.allowBargain && f.minOffer !== '' && f.minOffer != null) {
@@ -75,12 +76,13 @@ Pages['seller-listings'] = function (ctx) {
       getCategory: function () { return Store.catName(document.getElementById('f-categoryId').value); }
     });
   }
-  App.forms.listing = function (form) {
+  App.forms.listing = async function (form) {
     const d = readListingForm(form, uploader.getImages());
     const errs = validateListing(d);
     if (!App.showErrors(form, errs)) return;
     if (!d.images.length) d.images = ['svg:' + App.kindFor(Store.catName(d.categoryId)) + ':#7C9A6D:0'];
-    Store.saveListing(d);
+    const sr = await Store.saveListing(d);
+    if (!sr.ok) return App.toast(sr.error, 'error');
     App.toast('Listing published');
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -109,19 +111,21 @@ Pages['seller-listing-edit'] = function (ctx) {
     getCategory: function () { return Store.catName(document.getElementById('f-categoryId').value); },
     onChange: function () { document.getElementById('img-error').textContent = ''; }
   });
-  App.forms['edit-listing'] = function (form) {
+  App.forms['edit-listing'] = async function (form) {
     const d = readListingForm(form, uploader.getImages());
     d.id = l.id;
     const errs = validateListing(d);
     if (!d.images.length) document.getElementById('img-error').textContent = 'Keep at least one photo.';
     if (!App.showErrors(form, errs) || !d.images.length) return App.toast('Please fix the highlighted fields.', 'error');
-    Store.saveListing(d);
+    const sr = await Store.saveListing(d);
+    if (!sr.ok) return App.toast(sr.error, 'error');
     App.flash('Listing saved.');
     location.href = 'seller-listings.html';
   };
   App.acts['delete-listing'] = async function () {
-    if (await App.confirm({ title: 'Delete “' + l.title + '”?', message: 'This removes the listing, its offers, and any carts or wishlists it’s in. Past orders are kept. This can’t be undone.', confirmLabel: 'Delete listing', danger: true })) {
-      Store.deleteListing(l.id);
+    if (await App.confirm({ title: 'Delete “' + l.title + '”?', message: 'This removes the listing, its offers, and any carts or wishlists it’s in. Items that were already ordered can’t be deleted. This can’t be undone.', confirmLabel: 'Delete listing', danger: true })) {
+      const dr = await Store.deleteListing(l.id);
+      if (!dr.ok) return App.toast(dr.error, 'error');
       App.flash('Listing deleted.');
       location.href = 'seller-listings.html';
     }
@@ -156,8 +160,8 @@ Pages['seller-offers'] = function (ctx) {
           '<button class="btn btn-sm btn-outline-secondary" data-act="counter" data-id="' + o.id + '"><i class="bi bi-arrow-left-right me-1"></i>Counter</button></div>';
       else if (o.status === 'Countered' && !exp) action = '<span class="small text-muted">Waiting for buyer</span>';
       return '<tr><td><div class="fw-bold">' + App.esc(l.title) + '</div><div class="small text-muted num">List ' + App.peso(l.price) + (l.minOffer ? ' · min ' + App.peso(l.minOffer) : '') + '</div></td>' +
-        '<td>' + App.esc(Store.userName(o.buyerId)) + '</td><td class="num fw-bold">' + App.peso(o.amount) + '</td><td>' + (o.message ? '<span class="fst-italic">“' + App.esc(o.message) + '”</span>' : '—') + '</td>' +
-        '<td class="num small text-muted text-nowrap">' + o.expiresAt + '</td><td>' + App.badge(exp ? 'Expired' : o.status) + (o.status === 'Countered' ? '<div class="small text-muted num mt-1">You: ' + App.peso(o.counterAmount) + '</div>' : '') + '</td><td>' + action + '</td></tr>';
+        '<td>' + App.esc(Store.userName(o.buyerId)) + (o.rounds > 1 ? '<div class="small text-muted">Round ' + (Math.floor(o.rounds / 2) + 1) + '</div>' : '') + '</td><td class="num fw-bold">' + App.peso(o.amount) + '</td><td>' + (o.message ? '<span class="fst-italic">“' + App.esc(o.message) + '”</span>' : '—') + '</td>' +
+        '<td class="num small text-muted text-nowrap">' + o.expiresAt + '</td><td>' + App.badge(exp ? 'Expired' : o.status) + (o.status === 'Countered' ? '<div class="small text-muted num mt-1">You: ' + App.peso(o.counterAmount) + '</div>' : '') + (o.buyerCountered && !exp ? '<div class="small fw-bold mt-1">Buyer countered</div>' : '') + '</td><td>' + action + '</td></tr>';
     }).join('');
     const openCount = all.filter(isOpen).length;
     main.innerHTML = App.pageHeader('Offers', 'Accept, reject or counter what buyers propose.') +
@@ -171,17 +175,17 @@ Pages['seller-offers'] = function (ctx) {
   App.acts.accept = async function (el) {
     const o = db.offers.find(function (x) { return x.id === el.dataset.id; }), l = Store.listing(o.listingId);
     if (await App.confirm({ title: 'Accept ' + App.peso(o.amount) + '?', message: Store.userName(o.buyerId) + ' gets ' + l.title + ' at ' + App.peso(o.amount) + ' (listed at ' + App.peso(l.price) + '). It will be added to their cart at this price.', confirmLabel: 'Accept offer' })) {
-      const r = Store.sellerRespond(o.id, 'Accepted'); App.toast(r.ok ? 'Offer accepted' : r.error, r.ok ? '' : 'error'); render();
+      const r = await Store.sellerRespond(o.id, 'Accepted'); App.toast(r.ok ? 'Offer accepted' : r.error, r.ok ? '' : 'error'); render();
     }
   };
-  App.acts.reject = function (el) { Store.sellerRespond(el.dataset.id, 'Rejected'); App.toast('Offer rejected'); render(); };
+  App.acts.reject = async function (el) { await App.must(Store.sellerRespond(el.dataset.id, 'Rejected')); App.toast('Offer rejected'); render(); };
   App.acts.counter = function (el) {
     const o = db.offers.find(function (x) { return x.id === el.dataset.id; }), l = Store.listing(o.listingId);
     const quick = [0.25, 0.5, 0.75].map(function (k) { return Math.round(o.amount + (l.price - o.amount) * k); }).filter(function (v) { return v > o.amount && v < l.price; });
     const dlg = App.modal({
       title: 'Counter offer', size: 'modal-dialog-centered',
-      body: '<form id="counter-form" data-form="counter" novalidate><p class="fw-bold mb-1">' + App.esc(l.title) + '</p>' +
-        '<dl class="row small"><dt class="col-6 fw-normal text-muted">Listed price</dt><dd class="col-6 text-end num">' + App.peso(l.price) + '</dd><dt class="col-6 fw-normal text-muted">' + App.esc(Store.userName(o.buyerId)) + ' offered</dt><dd class="col-6 text-end num">' + App.peso(o.amount) + '</dd></dl>' +
+      body: '<form id="counter-form" data-form="counter" novalidate><p class="fw-bold mb-1">' + App.esc(l.title) + '</p>' + negotiationLine(o, 'Seller') +
+        '<dl class="row small"><dt class="col-6 fw-normal text-muted">Listed price</dt><dd class="col-6 text-end num">' + App.peso(l.price) + '</dd><dt class="col-6 fw-normal text-muted">' + App.esc(Store.userName(o.buyerId)) + (o.buyerCountered ? ' countered with' : ' offered') + '</dt><dd class="col-6 text-end num">' + App.peso(o.amount) + '</dd></dl>' +
         (o.message ? '<p class="fst-italic small">“' + App.esc(o.message) + '”</p>' : '') +
         App.field('Counter price (₱)', '<div class="input-group"><span class="input-group-text">₱</span><input class="form-control" id="f-amount" type="number" name="amount" placeholder="' + Math.round((o.amount + l.price) / 2) + '"></div>', 'amount', 'Between ' + App.peso(o.amount + 1) + ' and ' + App.peso(l.price - 1) + '.') +
         '<div class="d-flex gap-2 mb-3">' + quick.map(function (v) { return '<button type="button" class="btn btn-sm btn-outline-secondary num" data-act="quick" data-v="' + v + '">' + App.peso(v) + '</button>'; }).join('') + '</div>' +
@@ -189,9 +193,9 @@ Pages['seller-offers'] = function (ctx) {
       footer: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" form="counter-form" class="btn btn-primary"><i class="bi bi-arrow-left-right me-1"></i>Send counter offer</button>'
     });
     App.acts.quick = function (b) { dlg.el.querySelector('[name=amount]').value = b.dataset.v; };
-    App.forms.counter = function (form) {
+    App.forms.counter = async function (form) {
       const d = App.formData(form);
-      const r = Store.counterOffer(o.id, d.amount, d.message);
+      const r = await Store.counterOffer(o.id, d.amount, d.message);
       if (!r.ok) return App.showErrors(form, { amount: r.error });
       dlg.hide(); App.toast('Counter offer sent'); render();
     };
@@ -234,9 +238,9 @@ Pages['seller-orders'] = function (ctx) {
         { subtitle: 'Record COD remittance or a manual transfer once received.' }) + '</div></div>';
   }
   App.acts.select = function (el) { selected = Number(el.dataset.id); render(); };
-  App.acts.status = function (el) {
+  App.acts.status = async function (el) {
     const id = Number(el.dataset.id);
-    Store.updateOrderStatus(id, document.getElementById('st-' + id).value);
+    await App.must(Store.updateOrderStatus(id, document.getElementById('st-' + id).value));
     App.toast('Order #' + id + ' updated'); render();
   };
   main.addEventListener('change', function (e) {
@@ -247,13 +251,13 @@ Pages['seller-orders'] = function (ctx) {
       if (e.target.value === 'Paid') { const t = Store.today(); dp.value = dp.value || (t < sel.orderedAt ? sel.orderedAt : t); } else dp.value = '';
     }
   });
-  App.forms.payment = function (form) {
+  App.forms.payment = async function (form) {
     const d = App.formData(form), o = db.orders.find(function (x) { return x.id === Number(d.orderId); }), errs = {};
     if (!(Number(d.amount) > 0)) errs.amount = 'Enter the amount received.';
     if (d.status === 'Paid' && !d.datePaid) errs.datePaid = 'Pick the date the payment was received.';
     else if (d.datePaid && d.datePaid < o.orderedAt) errs.datePaid = 'Date paid can’t be before the order date.';
     if (!App.showErrors(form, errs)) return;
-    Store.savePayment(o.id, { amount: d.amount, status: d.status, datePaid: d.datePaid });
+    await App.must(Store.savePayment(o.id, { amount: d.amount, status: d.status, datePaid: d.datePaid }));
     App.toast('Payment saved'); render();
   };
   render();

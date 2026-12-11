@@ -361,36 +361,34 @@ function renderHeader(ctx) {
   if (ctx.page === 'order') activeKey = role === 'Admin' ? 'admin-orders' : role === 'Seller' ? 'seller-orders' : 'orders';
   if (ctx.page === 'product' && role !== 'Guest' && role !== 'Buyer') activeKey = null;
 
-  let badgeFor = function (key) {
+  function badgeFor(key) {
     let n = 0;
     if (key === 'cart') n = Store.cartCount(user.id);
     if (key === 'offers') n = Store.counteredCount(user.id);
     if (key === 'seller-offers') n = Store.pendingOffersFor(user.id);
     if (key === 'admin-bugs') n = Store.openBugCount();
     return n ? '<span class="hk-count" id="badge-' + key + '">' + n + '</span>' : '';
-  };
-  const links = items.map(function (it) {
-    return '<li class="nav-item"><a class="nav-link ' + (it[2] === activeKey ? 'active' : '') + '" href="' + it[0] + '">' + it[1] + (user ? badgeFor(it[2]) : '') + '</a></li>';
-  }).join('');
-
-  const search = (role === 'Guest' || role === 'Buyer') ?
-    '<form class="d-flex my-2 my-lg-0 me-lg-3" action="browse.html" role="search"><div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>' +
-    '<input class="form-control" type="search" name="q" placeholder="Search finds" aria-label="Search" value="' + App.esc(new URLSearchParams(location.search).get('q') || '') + '"></div></form>' : '';
-  const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-  const themeBtn = '<button type="button" class="btn btn-outline-secondary" data-act="theme" aria-label="Toggle dark mode"><i class="bi bi-' + (dark ? 'sun' : 'moon-stars') + '"></i></button>';
-  let account = '';
-  if (user) {
-    account = '<a class="btn btn-outline-secondary d-flex align-items-center gap-2" href="account.html"><span class="hk-avatar">' + App.esc(App.initials(user.fullName)) + '</span>' +
-      '<span class="d-none d-xl-inline">' + App.esc(user.fullName.split(' ')[0]) + ' · ' + user.role + '</span></a>' +
-      '<button type="button" class="btn btn-outline-secondary" data-act="logout" aria-label="Log out"><i class="bi bi-box-arrow-right"></i></button>';
-  } else if (role === 'Guest') {
-    account = '<a class="btn btn-primary" href="auth.html">Sign in</a>';
   }
-  return '<div class="weave"></div><nav class="navbar navbar-expand-lg hk-navbar"><div class="container">' +
-    '<a class="navbar-brand hk-brand" href="' + (role ? App.homeFor(role) : 'auth.html') + '">Haluk<span>ay</span></a>' +
+  const links = items.map(function (it) {
+    return '<li class="nav-item"><a class="hk-link ' + (it[2] === activeKey ? 'active' : '') + '" href="' + it[0] + '">' + it[1] + (user ? badgeFor(it[2]) : '') + '</a></li>';
+  }).join('');
+  const search = (role === 'Guest' || role === 'Buyer') ?
+    '<form class="hk-search my-3 my-lg-0" action="browse.html" role="search"><input class="form-control" type="search" name="q" placeholder="Search thrifted items" aria-label="Search thrifted items" value="' +
+    App.esc(new URLSearchParams(location.search).get('q') || '') + '"></form>' : '';
+  const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+  const themeBtn = '<button type="button" class="btn btn-outline-secondary hk-iconbtn" data-act="theme" aria-label="Toggle dark mode"><i class="bi bi-' + (dark ? 'sun' : 'moon-stars') + '"></i></button>';
+  let who = '';
+  if (user) who = '<a class="hk-chip" href="account.html" title="Your account">' + App.esc(user.fullName) + ' · ' + user.role + '</a>' +
+    '<button type="button" class="btn btn-outline-secondary hk-iconbtn" data-act="logout" aria-label="Log out" title="Log out"><i class="bi bi-box-arrow-right"></i></button>';
+  else if (role === 'Guest') who = '<a class="btn btn-primary btn-sm" href="auth.html">Sign in</a>';
+  who = '<div class="d-flex align-items-center gap-2">' + themeBtn + who + '</div>';
+
+  return '<nav class="navbar navbar-expand-lg hk-navbar"><div class="container">' +
+    '<a class="navbar-brand hk-brand" href="' + (role ? App.homeFor(role) : 'auth.html') + '"><i class="bi bi-sun-fill"></i>Halukay</a>' +
     (role ? '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>' : '') +
-    '<div class="collapse navbar-collapse" id="mainNav"><ul class="navbar-nav me-auto mb-2 mb-lg-0">' + links + '</ul>' + search +
-    '<div class="d-flex gap-2">' + themeBtn + account + '</div></div></div></nav>' +
+    '<div class="collapse navbar-collapse" id="mainNav">' + search +
+    '<ul class="navbar-nav ms-lg-auto align-items-lg-center gap-lg-4 me-lg-4">' + links + '</ul>' + who + '</div></div></nav>' +
+    '<div class="weave"></div>' +
     (role === 'Guest' ? '<div class="guest-banner py-2"><div class="container d-flex flex-wrap gap-2 justify-content-between align-items-center"><span><i class="bi bi-person me-1"></i>You’re browsing as a guest. Sign in to add to cart, save items and make offers.</span>' +
       '<span><a href="auth.html" class="fw-bold">Sign in</a> · <a href="auth.html?mode=register" class="fw-bold">Create account</a></span></div></div>' : '');
 }
@@ -398,12 +396,14 @@ function renderFooter() {
   const users = Store.db().users;
   const cur = Store.currentUser();
   return '<footer class="hk-footer mt-5 py-3"><div class="container d-flex flex-wrap gap-3 justify-content-between align-items-center small">' +
-    '<div class="d-flex align-items-center gap-3"><span class="text-muted">© Halukay — thrifted fashion, one of a kind.</span>' +
+    '<div class="d-flex flex-wrap align-items-center gap-3"><span class="text-muted">© Halukay — thrifted fashion, one of a kind.</span>' +
+
     '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="bug"><i class="bi bi-bug me-1"></i>Report a bug</button></div>' +
-    '<div class="d-flex align-items-center gap-2"><span class="text-muted">Demo controls</span>' +
+    (Store.demoMode() ? ('<div class="d-flex align-items-center gap-2"><span class="text-muted">Demo controls</span>' +
     '<select class="form-select form-select-sm w-auto" id="act-as" aria-label="Act as"><option value="">Act as…</option>' +
     users.map(function (u) { return '<option value="' + u.id + '"' + (cur && cur.id === u.id ? ' selected' : '') + '>' + App.esc(u.fullName) + ' (' + u.role + ')</option>'; }).join('') + '</select>' +
-    '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="reset-demo">Reset demo data</button></div></div></footer>' +
+    '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="reset-demo">Reset demo data</button></div>') : '') +
+    '</div></footer>' +
     '<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>';
 }
 App.refreshBadges = function () {
@@ -429,10 +429,10 @@ App.acts.theme = function () {
   const icon = document.querySelector('[data-act=theme] i');
   if (icon) icon.className = 'bi bi-' + (next === 'dark' ? 'sun' : 'moon-stars');
 };
-App.acts.logout = function () { Store.logout(); location.href = 'auth.html'; };
+App.acts.logout = async function () { await Store.logout(); location.href = 'auth.html'; };
 App.acts['reset-demo'] = async function () {
   if (await App.confirm({ title: 'Reset demo data?', message: 'All data goes back to the starting sample data and you will be signed out.', confirmLabel: 'Reset', danger: true })) {
-    Store.resetDemo(); location.href = 'auth.html';
+    await Store.resetDemo(); location.href = 'auth.html';
   }
 };
 App.acts.bug = function () {
@@ -448,7 +448,7 @@ App.acts.bug = function () {
       '<p class="small text-muted mb-0">The page, screen size, theme and browser are attached automatically.</p></form>',
     footer: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" form="bug-form" class="btn btn-primary">Send report</button>'
   });
-  App.forms.bug = function (form) {
+  App.forms.bug = async function (form) {
     const d = App.formData(form), errs = {};
     if (d.summary.trim().length < 5) errs.summary = 'Give the bug a short summary (5+ characters).';
     if (d.details.trim().length < 10) errs.details = 'Please add a few details (10+ characters).';
@@ -456,7 +456,8 @@ App.acts.bug = function () {
     if (!App.showErrors(form, errs)) return;
     d.page = location.pathname.split('/').pop() + location.search;
     d.env = { viewport: window.innerWidth + '×' + window.innerHeight, theme: document.documentElement.getAttribute('data-bs-theme'), agent: navigator.userAgent };
-    const r = Store.submitBug(d);
+    const r = await Store.submitBug(d);
+    if (!r.ok) { App.toast(r.error, 'error'); return; }
     dlg.hide();
     App.toast('Thanks! Bug report ' + r.id + ' was sent.');
   };
@@ -470,9 +471,9 @@ document.addEventListener('submit', function (e) {
   const f = e.target.closest('form[data-form]');
   if (f && App.forms[f.dataset.form]) { e.preventDefault(); App.forms[f.dataset.form](f, e); }
 });
-document.addEventListener('change', function (e) {
+document.addEventListener('change', async function (e) {
   if (e.target.id === 'act-as' && e.target.value) {
-    const r = Store.switchUser(e.target.value);
+    const r = await Store.switchUser(e.target.value);
     if (r.ok) location.href = App.homeFor(r.user.role);
   }
   // star rating buttons
@@ -493,18 +494,28 @@ App.ratingInput = function (name, value) {
   return h + '<span class="ms-2 small text-muted rating-text">' + value + '/5</span></div>';
 };
 
+// waits for a Store action and shows its error (if any) as a red toast
+App.must = async function (promise) {
+  const r = await promise;
+  if (!r.ok) App.toast(r.error, 'error');
+  return r;
+};
+
 /* ---------- start-up: runs once on every page ---------- */
-App.boot = function () {
+App.boot = async function () {
   const page = document.body.dataset.page;
   const allowed = PAGE_ROLES[page];
+
+  // load the data from the server first
+  try { await Store.init(); }
+  catch (e) { App.serverError(e); return; }
+
   const user = Store.currentUser();
   const role = Store.role();
-
   if (page !== 'auth') {
     if (!role) { location.replace('auth.html'); return; }
     if (allowed !== 'Any' && allowed.indexOf(role) < 0) { location.replace(role === 'Guest' ? 'auth.html' : App.homeFor(role)); return; }
   }
-  Store.onSaveError = function () { App.toast('Storage is full — try smaller or fewer photos.', 'error'); };
 
   const ctx = { page: page, user: user, role: role, params: new URLSearchParams(location.search), main: document.getElementById('main') };
   document.getElementById('app-header').innerHTML = renderHeader(ctx);
@@ -516,5 +527,15 @@ App.boot = function () {
   } catch (e) {}
 
   if (Pages[page]) Pages[page](ctx);
+};
+// shown when the server (Apache / MySQL) can't be reached
+App.serverError = function (e) {
+  const main = document.getElementById('main') || document.body;
+  main.innerHTML = '<div class="container py-5" style="max-width:640px"><div class="alert alert-warning">' +
+    '<h5 class="alert-heading"><i class="bi bi-plug me-2"></i>Can’t load Halukay</h5>' +
+    '<p class="mb-2">' + App.esc(e && e.message ? e.message : 'The server did not answer.') + '</p>' +
+    '<ol class="small mb-0"><li>Open the <b>XAMPP Control Panel</b> and Start <b>Apache</b> and <b>MySQL</b>.</li>' +
+    '<li>Import <code>database/halukay.sql</code> in phpMyAdmin (only once).</li>' +
+    '<li>Open the site from <code>http://localhost/halukay-site/</code>, not by double-clicking the file.</li></ol></div></div>';
 };
 document.addEventListener('DOMContentLoaded', App.boot);

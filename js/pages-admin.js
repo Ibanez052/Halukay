@@ -80,14 +80,14 @@ Pages['admin-users'] = function (ctx) {
         '<p class="small text-muted mb-0">Created ' + u.createdAt + '</p></form>',
       footer: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" form="user-form" class="btn btn-primary">Save changes</button>'
     });
-    App.forms.user = function (form) {
+    App.forms.user = async function (form) {
       const d = App.formData(form), errs = {};
       if (d.fullName.trim().length < 3) errs.fullName = 'Enter a full name.';
       if (!EMAIL_RE.test(d.email.trim())) errs.email = 'Enter a valid email.';
       if (!d.contact.trim()) errs.contact = 'Contact number is required.';
       if (u.id === me.id && d.role !== 'Admin') errs.role = 'You can’t remove your own admin role.';
       if (!App.showErrors(form, errs)) return;
-      const r = Store.updateUser(u.id, d);
+      const r = await Store.updateUser(u.id, d);
       if (!r.ok) return App.showErrors(form, { email: r.error });
       dlg.hide(); App.toast('User updated'); render();
     };
@@ -95,8 +95,10 @@ Pages['admin-users'] = function (ctx) {
   App.acts.delete = async function (el) {
     const u = Store.user(el.dataset.id);
     const n = db.listings.filter(function (l) { return l.sellerId === u.id; }).length;
-    if (await App.confirm({ title: 'Delete ' + u.fullName + '?', message: 'This removes the account' + (n ? ', their ' + n + ' listing' + (n > 1 ? 's' : '') : '') + ', offers, cart and addresses. Order history is kept for records.', confirmLabel: 'Delete user', danger: true })) {
-      Store.deleteUser(u.id); App.toast('User deleted'); render();
+    if (await App.confirm({ title: 'Delete ' + u.fullName + '?', message: 'This removes the account' + (n ? ', their ' + n + ' listing' + (n > 1 ? 's' : '') : '') + ', offers, cart and addresses. Users with order history can’t be deleted.', confirmLabel: 'Delete user', danger: true })) {
+      const r = await Store.deleteUser(u.id);
+      if (!r.ok) return App.toast(r.error, 'error');
+      App.toast('User deleted'); render();
     }
   };
   render();
@@ -127,8 +129,10 @@ Pages['admin-listings'] = function (ctx) {
   document.getElementById('l-status').addEventListener('change', function (e) { state.status = e.target.value; render(); });
   App.acts.delete = async function (el) {
     const l = Store.listing(el.dataset.id);
-    if (await App.confirm({ title: 'Delete “' + l.title + '”?', message: 'Listed by ' + Store.userName(l.sellerId) + '. Removing it also clears related offers, carts and wishlists.', confirmLabel: 'Delete listing', danger: true })) {
-      Store.deleteListing(l.id); App.toast('Listing deleted'); render();
+    if (await App.confirm({ title: 'Delete “' + l.title + '”?', message: 'Listed by ' + Store.userName(l.sellerId) + '. Removing it also clears related offers, carts and wishlists. Items that were already ordered can’t be deleted.', confirmLabel: 'Delete listing', danger: true })) {
+      const r = await Store.deleteListing(l.id);
+      if (!r.ok) return App.toast(r.error, 'error');
+      App.toast('Listing deleted'); render();
     }
   };
   render();
@@ -160,15 +164,15 @@ Pages['admin-categories'] = function (ctx) {
     const c = db.categories.find(function (x) { return x.id === el.dataset.id; });
     if (used(c.id)) return App.toast('Can’t delete “' + c.name + '” — ' + used(c.id) + ' listing(s) still use it. Recategorize them first.', 'error');
     if (await App.confirm({ title: 'Delete “' + c.name + '”?', message: 'Sellers will no longer be able to pick this category.', confirmLabel: 'Delete', danger: true })) {
-      const r = Store.deleteCategory(c.id);
+      const r = await Store.deleteCategory(c.id);
       if (!r.ok) return App.toast(r.error, 'error');
       if (editing === c.id) editing = null;
       render();
     }
   };
-  App.forms.category = function (form) {
+  App.forms.category = async function (form) {
     const d = App.formData(form);
-    const r = Store.saveCategory(editing, d.name);
+    const r = await Store.saveCategory(editing, d.name);
     if (!r.ok) return App.showErrors(form, { name: r.error });
     App.toast('Category saved'); editing = null; render();
   };
@@ -234,9 +238,9 @@ Pages['admin-bugs'] = function (ctx) {
         App.empty('bug', tab === 'Open' ? 'No open bugs' : 'Nothing here', all.length ? 'Try another filter.' : 'Reports sent from the “Report a bug” button in the footer show up here.'), { flush: list.length > 0 });
   }
   App.acts.tab = function (el) { tab = el.dataset.tab; render(); };
-  App.acts.toggle = function (el) {
+  App.acts.toggle = async function (el) {
     const b = db.bugReports.find(function (x) { return x.id === el.dataset.id; });
-    Store.setBugStatus(b.id, b.status === 'Open' ? 'Resolved' : 'Open'); render();
+    await App.must(Store.setBugStatus(b.id, b.status === 'Open' ? 'Resolved' : 'Open')); render();
   };
   App.acts.view = function (el) {
     const b = db.bugReports.find(function (x) { return x.id === el.dataset.id; });
@@ -252,10 +256,10 @@ Pages['admin-bugs'] = function (ctx) {
         '<dt class="col-3">Screen</dt><dd class="col-9">' + App.esc(env.viewport || '—') + '</dd><dt class="col-3">Theme</dt><dd class="col-9">' + App.esc(env.theme || '—') + '</dd><dt class="col-3">Browser</dt><dd class="col-9">' + App.esc(env.agent || '—') + '</dd></dl>',
       footer: '<button type="button" class="btn btn-outline-danger me-auto" data-act="bug-delete"><i class="bi bi-trash me-1"></i>Delete</button><button type="button" class="btn btn-outline-secondary" data-act="bug-toggle">' + (b.status === 'Open' ? 'Mark resolved' : 'Reopen') + '</button>'
     });
-    App.acts['bug-toggle'] = function () { Store.setBugStatus(b.id, b.status === 'Open' ? 'Resolved' : 'Open'); dlg.hide(); render(); };
+    App.acts['bug-toggle'] = async function () { await App.must(Store.setBugStatus(b.id, b.status === 'Open' ? 'Resolved' : 'Open')); dlg.hide(); render(); };
     App.acts['bug-delete'] = async function () {
       dlg.hide();
-      if (await App.confirm({ title: 'Delete ' + b.id + '?', message: '“' + b.summary + '” will be removed for good.', confirmLabel: 'Delete report', danger: true })) { Store.deleteBug(b.id); render(); }
+      if (await App.confirm({ title: 'Delete ' + b.id + '?', message: '“' + b.summary + '” will be removed for good.', confirmLabel: 'Delete report', danger: true })) { await App.must(Store.deleteBug(b.id)); render(); }
     };
   };
   render();
