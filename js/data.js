@@ -30,8 +30,10 @@ const Store = (function () {
   const db = { users: [], categories: [], listings: [], offers: [], addresses: [], cartItems: [], wishlist: [], orders: [], reviews: [], bugReports: [] };
   let meta = { today: new Date().toISOString().slice(0, 10), role: null, me: null, demoMode: false };
 
+  let stamp = '';   // fingerprint of the last data received (to notice when something changed)
   function applyState(s) {
     if (!s) return;
+    stamp = JSON.stringify(s);
     Object.keys(db).forEach(function (k) { db[k] = s[k] || []; });
     meta = { today: s.today, role: s.role || null, me: s.me || null, demoMode: !!s.demoMode };
   }
@@ -60,6 +62,12 @@ const Store = (function () {
     const r = await request(STATE_URL, { credentials: 'same-origin' });
     if (!r.ok) { const err = new Error(r.error || NO_SERVER); err.network = !!r.network; throw err; }
     return r;
+  };
+  // asks the server again; true when something changed since the last answer
+  Store.refresh = async function () {
+    const before = stamp;
+    const r = await request(STATE_URL, { credentials: 'same-origin' });
+    return !!r.ok && stamp !== before;
   };
   Store.db = function () { return db; };
   Store.today = function () { return meta.today; };
@@ -121,11 +129,13 @@ const Store = (function () {
   Store.counteredCount = function (userId) {
     return db.offers.filter(function (o) { return o.buyerId === userId && o.status === 'Countered' && !Store.isExpired(o); }).length;
   };
-  Store.cartCount = function (userId) { return db.cartItems.filter(function (c) { return c.userId === userId; }).length; };
+  // items you can still order (sold ones don't count)
+  Store.cartCount = function (userId) { return db.cartItems.filter(function (c) { const l = Store.listing(c.listingId); return c.userId === userId && l && l.status === 'Available'; }).length; };
   Store.openBugCount = function () { return db.bugReports.filter(function (b) { return b.status === 'Open'; }).length; };
 
   // ---------- actions (each one is a request to the server) ----------
   Store.addToCart = function (listingId) { return call('addToCart', { listingId: listingId }); };
+  Store.clearSoldCart = function () { return call('clearSoldCart'); };
   Store.removeFromCart = function (cartId) { return call('removeFromCart', { cartId: cartId }); };
   Store.toggleWishlist = function (listingId) { return call('toggleWishlist', { listingId: listingId }); };
   Store.submitOffer = function (listingId, amount, message) { return call('submitOffer', { listingId: listingId, amount: amount, message: message }); };

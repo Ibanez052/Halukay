@@ -527,6 +527,48 @@ App.boot = async function () {
   } catch (e) {}
 
   if (Pages[page]) Pages[page](ctx);
+  App.startLiveRefresh(ctx);
+};
+
+// Keeps the page up to date: every few seconds (and when you come back to the tab) it asks the server
+// for fresh data, and redraws the page if something changed (e.g. the seller updated your order).
+// It never redraws while you are typing or a dialog is open, so nothing you entered gets lost.
+App.startLiveRefresh = function (ctx) {
+  const page = ctx.page;
+  if (page === 'auth' || page === 'seller-listing-edit') return;
+  let busy = false;
+  function userIsEditing() {
+    if (document.querySelector('.modal.show')) return true;
+    const fields = document.querySelectorAll('#main input, #main textarea, #main select');
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      if (f.type === 'hidden' || f.type === 'file') continue;
+      if (f.tagName === 'SELECT') {
+        let def = 0;
+        for (let k = 0; k < f.options.length; k++) if (f.options[k].defaultSelected) { def = k; break; }
+        if (f.selectedIndex !== def) return true;
+      }
+      else if (f.type === 'checkbox' || f.type === 'radio') { if (f.checked !== f.defaultChecked) return true; }
+      else if (f.value !== f.defaultValue) return true;
+    }
+    return false;
+  }
+  async function tick() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const role = Store.role();
+      const changed = await Store.refresh();
+      if (Store.role() !== role) { location.reload(); return; }          // signed out somewhere else
+      if (changed && !userIsEditing()) {
+        const fresh = { page: page, user: Store.currentUser(), role: Store.role(), params: ctx.params, main: ctx.main };
+        document.getElementById('app-header').innerHTML = renderHeader(fresh);
+        Pages[page](fresh);
+      }
+    } finally { busy = false; }
+  }
+  setInterval(tick, 8000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
 };
 // shown when the server (Apache / MySQL) can't be reached
 App.serverError = function (e) {

@@ -128,6 +128,12 @@ function act_removeFromCart($in) {
     q('DELETE FROM CART_ITEM WHERE cart_item_id = ? AND user_id = ?', [(int) (isset($in['cartId']) ? $in['cartId'] : 0), $u['user_id']]);
     return [];
 }
+// removes every cart item whose product has already been sold
+function act_clearSoldCart($in) {
+    $u = need_role('Buyer');
+    q("DELETE FROM CART_ITEM WHERE user_id = ? AND product_id IN (SELECT product_id FROM PRODUCT WHERE status = 'Sold')", [$u['user_id']]);
+    return [];
+}
 function act_toggleWishlist($in) {
     $u = need_role('Buyer');
     $pid = (int) (isset($in['listingId']) ? $in['listingId'] : 0);
@@ -254,9 +260,17 @@ function act_placeOrder($in) {
     $method = isset($in['method']) ? $in['method'] : '';
     if (!in_array($method, ['COD', 'Manual'], true)) fail('Choose a payment method.');
 
-    $cart = rows("SELECT p.* FROM CART_ITEM c JOIN PRODUCT p ON p.product_id = c.product_id
-                  WHERE c.user_id = ? AND p.status = 'Available' ORDER BY c.cart_item_id", [$uid]);
-    if (!$cart) fail('Your cart has no available items.');
+    // only the cart items the buyer ticked (cartIds); if none are sent, every available item is ordered
+    $sql = "SELECT p.*, c.cart_item_id FROM CART_ITEM c JOIN PRODUCT p ON p.product_id = c.product_id
+            WHERE c.user_id = ? AND p.status = 'Available'";
+    $args = [$uid];
+    if (isset($in['cartIds'])) {
+        $ids = array_values(array_unique(array_map('intval', is_array($in['cartIds']) ? $in['cartIds'] : [])));
+        if (!$ids) fail('Select at least one item to order.');
+        $sql .= ' AND c.cart_item_id IN (' . implode(',', $ids) . ')';
+    }
+    $cart = rows($sql . ' ORDER BY c.cart_item_id', $args);
+    if (!$cart) fail('None of the selected items are available any more.');
 
     // one order per seller
     $bySeller = [];

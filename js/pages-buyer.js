@@ -426,6 +426,7 @@ Pages.wishlist = function (ctx) {
 Pages.cart = function (ctx) {
   const main = ctx.main, db = Store.db(), user = ctx.user;
   let addressId = null, method = 'COD', error = '';
+  const unpicked = new Set();   // cart items the buyer ticked OFF (everything available is ticked by default)
 
   function render() {
     const addrs = db.addresses.filter(function (a) { return a.userId === user.id; });
@@ -439,18 +440,31 @@ Pages.cart = function (ctx) {
       return;
     }
     const ok = lines.filter(function (x) { return x.listing.status === 'Available'; });
-    const total = ok.reduce(function (s, x) { return s + x.p.price; }, 0);
-    const saved = ok.reduce(function (s, x) { return s + (x.listing.price - x.p.price); }, 0);
-    const sellers = new Set(ok.map(function (x) { return x.listing.sellerId; })).size;
+    const sold = lines.filter(function (x) { return x.listing.status !== 'Available'; });   // someone else bought them first
+    const picked = ok.filter(function (x) { return !unpicked.has(x.cart.id); });
+    const total = picked.reduce(function (s, x) { return s + x.p.price; }, 0);
+    const saved = picked.reduce(function (s, x) { return s + (x.listing.price - x.p.price); }, 0);
+    const sellers = new Set(picked.map(function (x) { return x.listing.sellerId; })).size;
     const addr = addrs.find(function (a) { return a.id === addressId; });
+    const allPicked = ok.length > 0 && picked.length === ok.length;
 
-    const rows = lines.map(function (x) {
-      const gone = x.listing.status !== 'Available';
-      return '<tr class="' + (gone ? 'opacity-50' : '') + '"><td><div class="d-flex align-items-center gap-3"><a href="product.html?id=' + x.listing.id + '">' + App.img(x.listing.images[0], '', 'hk-thumb') + '</a><div>' +
-        '<a class="fw-bold text-reset" href="product.html?id=' + x.listing.id + '">' + App.esc(x.listing.title) + '</a> ' + (x.p.viaOffer ? App.badge('Accepted offer') : '') + (gone ? ' ' + App.badge('No longer available', 'crimson') : '') +
+    const rows = ok.map(function (x) {
+      const on = !unpicked.has(x.cart.id);
+      return '<tr><td style="width:2.5rem"><input class="form-check-input" type="checkbox" data-act="pick" data-id="' + x.cart.id + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + App.esc(x.listing.title) + '"></td>' +
+        '<td><div class="d-flex align-items-center gap-3"><a href="product.html?id=' + x.listing.id + '">' + App.img(x.listing.images[0], '', 'hk-thumb') + '</a><div>' +
+        '<a class="fw-bold text-reset" href="product.html?id=' + x.listing.id + '">' + App.esc(x.listing.title) + '</a> ' + (x.p.viaOffer ? App.badge('Accepted offer') : '') +
         '<div class="small text-muted">' + App.esc(Store.userName(x.listing.sellerId)) + ' · Size ' + App.esc(x.listing.size) + '</div></div></div></td>' +
         '<td class="num">' + App.peso(x.p.price) + (x.p.viaOffer ? ' <s class="small text-muted">' + App.peso(x.listing.price) + '</s>' : '') + '</td>' +
         '<td class="num small text-muted d-none d-md-table-cell">Added ' + x.cart.addedAt + '</td>' +
+        '<td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-act="remove" data-id="' + x.cart.id + '"><i class="bi bi-trash me-1"></i>Remove</button></td></tr>';
+    }).join('');
+
+    // cart items whose product has already been sold (a buyer's view of "cart items of Sold products")
+    const soldRows = sold.map(function (x) {
+      return '<tr class="text-muted"><td><div class="d-flex align-items-center gap-3"><a href="product.html?id=' + x.listing.id + '" class="opacity-50">' + App.img(x.listing.images[0], '', 'hk-thumb') + '</a><div>' +
+        '<span class="fw-bold">' + App.esc(x.listing.title) + '</span> ' + App.badge('Sold', 'crimson') +
+        '<div class="small">' + App.esc(Store.userName(x.listing.sellerId)) + ' · Size ' + App.esc(x.listing.size) + '</div></div></div></td>' +
+        '<td class="num small d-none d-md-table-cell">Added ' + x.cart.addedAt + '</td>' +
         '<td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-act="remove" data-id="' + x.cart.id + '"><i class="bi bi-trash me-1"></i>Remove</button></td></tr>';
     }).join('');
 
@@ -459,9 +473,13 @@ Pages.cart = function (ctx) {
         '<span><span class="fw-bold"><i class="bi bi-' + o[1] + ' me-1"></i>' + o[0] + '</span><span class="d-block small text-muted">' + o[2] + ' — ' + o[3] + '</span></span></label>';
     }).join('');
 
-    main.innerHTML = App.pageHeader('Cart', lines.length + ' item' + (lines.length > 1 ? 's' : '') + ' · each item is one-of-a-kind') +
+    main.innerHTML = App.pageHeader('Cart', ok.length + ' item' + (ok.length === 1 ? '' : 's') + ' ready · each item is one-of-a-kind') +
       '<div class="row g-4"><div class="col-lg-8">' +
-      App.card('', App.table(['Item', 'Price', '<span class="d-none d-md-inline">Date added</span>', ''], rows), { flush: true }) +
+      (ok.length ? App.card('', App.table(['<input class="form-check-input" type="checkbox" data-act="pick-all" aria-label="Select all"' + (allPicked ? ' checked' : '') + '>', 'Item', 'Price', '<span class="d-none d-md-inline">Date added</span>', ''], rows), { flush: true }) +
+        '<p class="small text-muted mt-n2 mb-3">Tick the items you want to order now. The others stay in your cart for later.</p>' : '<div class="alert alert-secondary">None of the items in your cart are available any more.</div>') +
+      (sold.length ? App.card('No longer available (' + sold.length + ')',
+        '<p class="small text-muted px-3 pt-3 mb-0">Someone else bought these before you checked out. They can’t be ordered.</p>' + App.table(['Item', '<span class="d-none d-md-inline">Date added</span>', ''], soldRows),
+        { flush: true, action: '<button class="btn btn-sm btn-outline-secondary" data-act="clear-sold"><i class="bi bi-trash me-1"></i>Remove all sold</button>' }) : '') +
       App.card('Shipping address', addrs.length ?
         '<select class="form-select mb-3" data-act="address" aria-label="Saved address">' + addrs.map(function (a) { return '<option value="' + a.id + '"' + (a.id === addressId ? ' selected' : '') + '>' + App.esc(a.street + ', ' + a.city + ', ' + a.province + ', ' + a.postalCode) + '</option>'; }).join('') + '</select>' +
         '<div class="rounded-3 p-3 small" style="background:var(--hk-canvas)"><i class="bi bi-geo-alt text-primary me-2"></i><strong>' + App.esc(addr.street) + '</strong><br><span class="ms-4">' + App.esc(addr.city + ', ' + addr.province + ', ' + addr.postalCode) + '</span></div>' :
@@ -469,22 +487,31 @@ Pages.cart = function (ctx) {
         { action: '<a class="btn btn-sm btn-outline-secondary" href="account.html#addresses">Manage</a>' }) +
       App.card('Payment method', payOpts) + '</div>' +
       '<aside class="col-lg-4"><div class="card hk-card"><div class="card-header"><h2 class="card-title">Order summary</h2></div><div class="card-body">' +
-      '<dl class="mb-0"><div class="d-flex justify-content-between mb-2"><dt class="fw-normal">Items (' + ok.length + ')</dt><dd class="num mb-0">' + App.peso(total + saved) + '</dd></div>' +
+      '<dl class="mb-0"><div class="d-flex justify-content-between mb-2"><dt class="fw-normal">Selected items (' + picked.length + ' of ' + ok.length + ')</dt><dd class="num mb-0">' + App.peso(total + saved) + '</dd></div>' +
       (saved > 0 ? '<div class="d-flex justify-content-between mb-2 text-success"><dt class="fw-normal"><i class="bi bi-tag me-1"></i>Haggle savings</dt><dd class="num mb-0">−' + App.peso(saved) + '</dd></div>' : '') +
       '<div class="d-flex justify-content-between mb-2"><dt class="fw-normal">Payment</dt><dd class="mb-0">' + method + '</dd></div>' +
       '<div class="d-flex justify-content-between align-items-baseline border-top pt-3 mt-3"><dt>Total amount</dt><dd class="h3 num mb-0">' + App.peso(total) + '</dd></div></dl>' +
       (sellers > 1 ? '<div class="alert alert-warning py-2 small mt-3 mb-0">Items from ' + sellers + ' sellers will be placed as ' + sellers + ' separate orders.</div>' : '') +
       (error ? '<p class="text-danger fw-bold small mt-3 mb-0" role="alert">' + App.esc(error) + '</p>' : '') +
-      '<button class="btn btn-primary btn-lg w-100 mt-3" data-act="place"' + (!ok.length || !addr ? ' disabled' : '') + '>Place order</button>' +
+      '<button class="btn btn-primary btn-lg w-100 mt-3" data-act="place"' + (!picked.length || !addr ? ' disabled' : '') + '>Place order' + (picked.length ? ' (' + picked.length + ')' : '') + '</button>' +
+      (!picked.length && ok.length ? '<p class="small text-muted text-center mt-2 mb-0">Select at least one item to order.</p>' : '') +
       (!addr ? '<p class="small text-muted text-center mt-2 mb-0">Add a shipping address to continue.</p>' : '') + '</div></div></aside></div>';
   }
+  App.acts.pick = function (el) { if (el.checked) unpicked.delete(el.dataset.id); else unpicked.add(el.dataset.id); error = ''; render(); };
+  App.acts['pick-all'] = function (el) {
+    const ids = db.cartItems.filter(function (c) { const l = Store.listing(c.listingId); return c.userId === user.id && l && l.status === 'Available'; }).map(function (c) { return c.id; });
+    ids.forEach(function (id) { if (el.checked) unpicked.delete(id); else unpicked.add(id); });
+    error = ''; render();
+  };
+  App.acts['clear-sold'] = async function () { await App.must(Store.clearSoldCart()); App.toast('Sold items removed'); render(); App.refreshBadges(); };
   App.acts.remove = async function (el) { await App.must(Store.removeFromCart(el.dataset.id)); render(); App.refreshBadges(); };
   App.acts.method = function (el) { method = el.value; render(); };
   App.acts.address = function () { /* handled by change listener */ };
   main.addEventListener('change', function (e) { if (e.target.dataset.act === 'address') { addressId = e.target.value; error = ''; render(); } });
   App.acts.place = async function () {
     error = '';
-    const r = await Store.placeOrder({ addressId: addressId, method: method });
+    const cartIds = db.cartItems.filter(function (c) { const l = Store.listing(c.listingId); return c.userId === user.id && l && l.status === 'Available' && !unpicked.has(c.id); }).map(function (c) { return c.id; });
+    const r = await Store.placeOrder({ addressId: addressId, method: method, cartIds: cartIds });
     if (!r.ok) { error = r.error; return render(); }
     App.flash(r.orders.length === 1 ? 'Order #' + r.orders[0].id + ' placed!' : r.orders.length + ' orders placed!');
     location.href = r.orders.length === 1 ? 'order.html?id=' + r.orders[0].id : 'orders.html';
